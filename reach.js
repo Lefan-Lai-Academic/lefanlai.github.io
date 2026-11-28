@@ -9,6 +9,7 @@
   const origins = dashboard.querySelector("[data-visitor-origins]");
   const empty = dashboard.querySelector("[data-visitor-empty]");
   const selection = dashboard.querySelector("[data-visitor-selection]");
+  const unmapped = dashboard.querySelector("[data-visitor-unmapped]");
   const trend = dashboard.querySelector("[data-visitor-trend]");
   const controls = [...dashboard.querySelectorAll("[data-visitor-range]")];
   const custom = dashboard.querySelector("[data-visitor-custom]");
@@ -26,11 +27,14 @@
   let paths = new Map();
   let markerPositions = new Map();
   let markers;
+  let mapProjection;
   let countryVisits = new Map();
+  let visitOrigins = [];
+  let periodVisits = 0;
   let mapTask;
   let rangeQuery = "range=30d";
   let displayedDates;
-  let selectedCountry = "";
+  let selectedOrigin = null;
   let request;
   let lastLoaded = 0;
   let summaryUnavailable = false;
@@ -81,57 +85,125 @@
     return countryNames.of(code) + " · " + formatNumber.format(visits) + (visits === 1 ? " visit" : " visits");
   }
 
-  function setSelection(code) {
-    selectedCountry = code === selectedCountry ? "" : code;
-    const visits = countryVisits.get(selectedCountry);
-    selection.textContent = visits
-      ? visitLabel(selectedCountry, visits)
-      : "";
+  function setSelection(origin = null) {
+    selectedOrigin = origin?.key === selectedOrigin?.key ? null : origin;
+    selection.textContent = selectedOrigin?.label || "";
+    const selectedCountry = selectedOrigin?.code;
     paths.forEach((path, iso) => path.toggleAttribute("data-selected", iso === selectedCountry));
     markers?.querySelectorAll("[data-visitor-marker]").forEach((marker) => {
-      marker.setAttribute("aria-pressed", String(marker.dataset.visitorMarker === selectedCountry));
+      const active = selectedOrigin?.allCities
+        ? marker.dataset.country === selectedCountry
+        : marker.dataset.visitorMarker === selectedOrigin?.key;
+      marker.setAttribute("aria-pressed", String(active));
     });
     origins.querySelectorAll("button").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.country === selectedCountry));
     });
   }
 
-  function renderMarkers(maximum) {
+  function selectCountry(code) {
+    const visits = countryVisits.get(code);
+    if (visits) setSelection({ code, key: "country:" + code, label: visitLabel(code, visits), allCities: true });
+  }
+
+  function dotPattern(visits) {
+    const spacing = Math.min(12, 54 / Math.sqrt(visits));
+    const radius = Math.min(5, spacing * 0.42);
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const dots = [];
+    for (let index = 0; index < visits; index++) {
+      const distance = spacing * Math.sqrt(index);
+      const x = Math.cos(index * goldenAngle) * distance;
+      const y = (Math.sin(index * goldenAngle) * distance).toFixed(2);
+      const size = radius.toFixed(2);
+      dots.push("M" + (x - radius).toFixed(2) + "," + y
+        + "a" + size + "," + size + " 0 1,0 " + (radius * 2).toFixed(2) + ",0"
+        + "a" + size + "," + size + " 0 1,0 " + (-radius * 2).toFixed(2) + ",0Z");
+    }
+    return { path: dots.join(""), radius: spacing * Math.sqrt(visits - 1) + radius };
+  }
+
+  function markerPosition(anchor, radius, placed) {
+    const available = ([x, y]) => placed.every(({ point, radius: other }) =>
+      Math.hypot(x - point[0], y - point[1]) >= radius + other);
+    if (available(anchor)) return anchor;
+
+    const { width, height } = map.viewBox.baseVal;
+    for (let distance = 12; distance <= 84; distance += 12) {
+      for (let index = 0; index < 12; index++) {
+        const angle = index * Math.PI / 6;
+        const point = [anchor[0] + Math.cos(angle) * distance, anchor[1] + Math.sin(angle) * distance];
+        const [x, y] = point;
+        if (x >= radius && x <= width - radius && y >= radius && y <= height - radius && available(point)) {
+          return point;
+        }
+      }
+    }
+    return anchor;
+  }
+
+  function renderMarkers() {
     if (!markers) return;
     const fragment = document.createDocumentFragment();
-    const locations = [...countryVisits].sort((left, right) => right[1] - left[1]);
-    for (const [code, visits] of locations) {
-      const point = markerPositions.get(code);
-      if (!point) continue;
-      const radius = 5.4 + 5.6 * Math.sqrt(visits / Math.max(4, maximum));
-      const label = visitLabel(code, visits);
+    const leaders = svg("g", { "aria-hidden": "true" });
+    const placed = [];
+    const locations = [...visitOrigins].sort((left, right) => Number(Boolean(right.city)) - Number(Boolean(left.city)) || right.visits - left.visits);
+    let displayed = 0;
+    for (const { code, city, area, latitude, longitude, visits } of locations) {
+      const cityPoint = city && Number.isFinite(latitude) && Number.isFinite(longitude);
+      const anchor = cityPoint ? mapProjection([longitude, latitude]) : markerPositions.get(code);
+      if (!anchor) continue;
+      const key = JSON.stringify([code, city || "", area || ""]);
+      const areaLabel = area && area !== city ? area + ", " : "";
+      const label = cityPoint
+        ? city + ", " + areaLabel + visitLabel(code, visits)
+        : visitLabel(code, visits) + " (country only)";
+      const origin = { code, key, label };
+      const pattern = dotPattern(visits);
+      const radius = Math.max(19, pattern.radius + 5);
+      const point = markerPosition(anchor, radius, placed);
+      placed.push({ point, radius });
+      if (point !== anchor) {
+        leaders.append(svg("line", {
+          class: "visitor-marker-leader",
+          x1: anchor[0], y1: anchor[1], x2: point[0], y2: point[1],
+        }));
+      }
       const marker = svg("g", {
         class: "visitor-marker",
         transform: "translate(" + point.join(" ") + ")",
         tabindex: "0",
         role: "button",
         "aria-label": label,
-        "aria-pressed": String(code === selectedCountry),
-        "data-visitor-marker": code,
+        "aria-pressed": String(Boolean(selectedOrigin?.key === key || (selectedOrigin?.allCities && selectedOrigin.code === code))),
+        "data-visitor-marker": key,
+        "data-country": code,
+        "data-visit-count": visits,
       });
+      marker.toggleAttribute("data-country-only", !cityPoint);
       const tooltip = svg("title", {});
       tooltip.textContent = label;
       marker.append(
         tooltip,
-        svg("circle", { class: "visitor-marker-hit", r: Math.max(19, radius + 6) }),
-        svg("circle", { class: "visitor-marker-halo", r: radius + 4 }),
-        svg("circle", { class: "visitor-marker-dot", r: radius }),
+        svg("circle", { class: "visitor-marker-hit", r: radius }),
+        svg("circle", { class: "visitor-marker-halo", r: pattern.radius + 4 }),
+        svg("path", { class: "visitor-marker-dot", d: pattern.path }),
       );
-      marker.addEventListener("click", () => setSelection(code));
+      marker.addEventListener("click", () => setSelection(origin));
       marker.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          setSelection(code);
+          setSelection(origin);
         }
       });
       fragment.append(marker);
+      displayed += visits;
     }
-    markers.replaceChildren(fragment);
+    markers.replaceChildren(leaders, fragment);
+    const missing = Math.max(0, periodVisits - displayed);
+    unmapped.hidden = missing === 0;
+    unmapped.textContent = missing === 1 ? " One visit has no estimated location."
+      : missing > 1 ? " " + formatNumber.format(missing) + " visits have no estimated location." : "";
   }
 
   function updateMap() {
@@ -145,7 +217,7 @@
         ? visitLabel(code, count)
         : path.dataset.name;
     });
-    renderMarkers(maximum);
+    renderMarkers();
   }
 
   async function loadMapAsset(file) {
@@ -164,6 +236,7 @@
     const countries = topojson.feature(world, world.objects.countries);
     countries.features = countries.features.filter((country) => country.properties.name !== "Antarctica");
     const projection = d3.geoNaturalEarth1().fitExtent([[18, 18], [942, 431]], countries);
+    mapProjection = projection;
     const outline = d3.geoPath(projection);
     const geography = svg("g", { "aria-hidden": "true" });
     geography.append(svg("path", { class: "visitor-gridline", d: outline(d3.geoGraticule10()) }));
@@ -188,7 +261,7 @@
           if (center.every(Number.isFinite)) markerPositions.set(code, center);
         }
         path.addEventListener("click", () => {
-          if (countryVisits.has(code)) setSelection(code);
+          selectCountry(code);
         });
       }
       geography.append(path);
@@ -196,8 +269,8 @@
     markers = svg("g", { "aria-label": "Visit origins" });
     map.replaceChildren(geography, markers);
     updateMap();
-    if (countryVisits.has(selectedCountry)) {
-      paths.get(selectedCountry)?.setAttribute("data-selected", "");
+    if (selectedOrigin) {
+      paths.get(selectedOrigin.code)?.setAttribute("data-selected", "");
     }
   }
 
@@ -214,7 +287,7 @@
       name.textContent = countryNames.of(code);
       count.textContent = formatNumber.format(visits);
       button.append(name, count);
-      button.addEventListener("click", () => setSelection(code));
+      button.addEventListener("click", () => selectCountry(code));
       row.append(button);
       fragment.append(row);
     });
@@ -268,7 +341,9 @@
     displayedDates = { from: data.daily[0].date, to: data.daily.at(-1).date };
     const rows = data.countries.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && visits > 0);
     countryVisits = new Map(rows.map(({ code, visits }) => [code, visits]));
-    setSelection("");
+    visitOrigins = Array.isArray(data.origins) ? data.origins.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && Number.isSafeInteger(visits) && visits > 0) : rows;
+    periodVisits = data.summary.visits;
+    setSelection();
     renderOrigins(rows);
     renderTrend(data.daily);
     updateMap();
@@ -324,7 +399,9 @@
     request?.abort();
     request = undefined;
     countryVisits.clear();
-    setSelection("");
+    visitOrigins = [];
+    periodVisits = 0;
+    setSelection();
     origins.replaceChildren();
     empty.hidden = true;
     trend.hidden = true;

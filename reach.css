@@ -172,26 +172,36 @@
 }
 
 .visitor-marker {
+  --visitor-dot-color: #ffcb83;
   cursor: pointer;
   outline: none;
+}
+
+.visitor-marker[data-country-only] { --visitor-dot-color: #a9debc; }
+
+.visitor-marker-leader {
+  stroke: #d2e2d8;
+  stroke-width: 1.5;
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .visitor-marker-hit { fill: transparent; pointer-events: all; }
 
 .visitor-marker-halo {
-  fill: #f3bb71;
-  opacity: 0.22;
+  fill: var(--visitor-dot-color);
+  opacity: 0.14;
   pointer-events: none;
 }
 
 .visitor-marker-dot {
-  fill: #ffcb83;
+  fill: var(--visitor-dot-color);
   stroke: #1b382e;
-  stroke-width: 1.6;
+  stroke-width: 1;
   pointer-events: none;
 }
 
-.visitor-marker:is(:hover, :focus-visible, [aria-pressed="true"]) .visitor-marker-halo { opacity: 0.5; }
+.visitor-marker:is(:hover, :focus-visible, [aria-pressed="true"]) .visitor-marker-halo { opacity: 0.4; }
 
 .visitor-marker:is(:hover, :focus-visible, [aria-pressed="true"]) .visitor-marker-dot {
   fill: #fff0bb;
@@ -219,6 +229,11 @@
   border-radius: 50%;
   background: #ffcb83;
   box-shadow: 0 0 0 3px #f3bb7140;
+}
+
+.visitor-key-country > span {
+  background: #a9debc;
+  box-shadow: 0 0 0 3px #a9debc40;
 }
 
 .visitor-origins h4,

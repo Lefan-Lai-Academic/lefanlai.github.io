@@ -32,6 +32,14 @@ function json(request, env, data, status = 200) {
   });
 }
 
+function approximateCoordinate(value, limit) {
+  if (value == null || value === "") return null;
+  const coordinate = Number(value);
+  return Number.isFinite(coordinate) && Math.abs(coordinate) <= limit
+    ? Math.round(coordinate * 10) / 10
+    : null;
+}
+
 async function collectVisit(request, env) {
   if (!isSiteOrigin(request, env)) return json(request, env, { error: "Origin not allowed" }, 403);
   if (Number(request.headers.get("Content-Length") || 0) > 512) {
@@ -55,15 +63,18 @@ async function collectVisit(request, env) {
     return new Response(null, { status: 204, headers });
   }
 
-  const code = request.cf?.country?.toUpperCase() || "";
+  const geo = request.cf || {};
+  const code = geo.country?.toUpperCase() || "";
   const country = /^[A-Z]{2}$/.test(code) && code !== "XX" ? code : "";
+  const latitude = approximateCoordinate(geo.latitude, 90);
+  const longitude = approximateCoordinate(geo.longitude, 180);
+  const city = country && latitude !== null && longitude !== null ? String(geo.city || "").trim().slice(0, 96) : "";
+  const region = city ? String(geo.region || "").trim().slice(0, 96) : "";
   const now = Math.floor(Date.now() / 1000);
-  // These columns are shared with the original database. New records contain
-  // only the temporary session key, country, and time needed to count visits.
   await env.DB.prepare(`
-    INSERT OR IGNORE INTO visits (visited_at, visit_bucket, session_id, path, country_code)
-    VALUES (?, ?, ?, 'index', ?)
-  `).bind(now, Math.floor(now / 3600), sessionId, country).run();
+    INSERT OR IGNORE INTO visits (visited_at, visit_bucket, session_id, path, country_code, city, region, latitude, longitude)
+    VALUES (?, ?, ?, 'index', ?, ?, ?, ?, ?)
+  `).bind(now, Math.floor(now / 3600), sessionId, country, city, region, city ? latitude : null, city ? longitude : null).run();
 
   return new Response(null, { status: 204, headers });
 }
@@ -98,12 +109,29 @@ async function summary(request, env) {
     env.DB.prepare("SELECT COUNT(DISTINCT session_id) AS visits FROM visits WHERE visited_at >= ? AND visited_at <= ?").bind(start, end),
     env.DB.prepare("SELECT COUNT(DISTINCT session_id) AS visits FROM visits WHERE visited_at >= ? AND visited_at <= ?").bind(now - DAY, now),
     env.DB.prepare(`
-      SELECT UPPER(country_code) AS code, COUNT(DISTINCT session_id) AS visits
-      FROM visits
-      WHERE visited_at >= ? AND visited_at <= ? AND UPPER(country_code) GLOB '[A-Z][A-Z]'
-        AND UPPER(country_code) <> 'XX'
-      GROUP BY UPPER(country_code)
-      ORDER BY visits DESC, code
+      WITH valid_origins AS (
+        SELECT id, visited_at, session_id, UPPER(country_code) AS code,
+          CASE WHEN latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180
+            THEN NULLIF(city, '') ELSE NULL END AS city,
+          region, latitude, longitude
+        FROM visits
+        WHERE visited_at >= ? AND visited_at <= ? AND UPPER(country_code) GLOB '[A-Z][A-Z]'
+          AND UPPER(country_code) <> 'XX'
+      ),
+      ranked AS (
+        SELECT *, ROW_NUMBER() OVER (
+          PARTITION BY session_id ORDER BY city IS NULL, visited_at DESC, id DESC
+        ) AS rank
+        FROM valid_origins
+      )
+      SELECT code, city, CASE WHEN city IS NOT NULL THEN NULLIF(region, '') END AS area,
+        CASE WHEN city IS NOT NULL THEN ROUND(AVG(latitude), 1) END AS latitude,
+        CASE WHEN city IS NOT NULL THEN ROUND(AVG(longitude), 1) END AS longitude,
+        COUNT(*) AS visits
+      FROM ranked
+      WHERE rank = 1
+      GROUP BY code, city, area
+      ORDER BY visits DESC, code, city, area
     `).bind(start, end),
     env.DB.prepare(`
       SELECT CAST(visited_at / 86400 AS INTEGER) AS day, COUNT(DISTINCT session_id) AS visits
@@ -113,7 +141,13 @@ async function summary(request, env) {
     `).bind(start, end),
   ]);
 
-  const countries = locations.results || [];
+  const origins = locations.results || [];
+  const countryTotals = new Map();
+  for (const { code, visits } of origins) {
+    countryTotals.set(code, (countryTotals.get(code) || 0) + visits);
+  }
+  const countries = [...countryTotals].map(([code, visits]) => ({ code, visits }))
+    .sort((left, right) => right.visits - left.visits || left.code.localeCompare(right.code));
   const countsByDay = new Map((daily.results || []).map(({ day, visits }) => [day, visits]));
   const totals = lifetime.results?.[0];
   return json(request, env, {
@@ -126,6 +160,7 @@ async function summary(request, env) {
       countries: countries.length,
     },
     countries,
+    origins,
     daily: Array.from({ length: days }, (_, index) => {
       const day = start / DAY + index;
       return {
