@@ -280,15 +280,6 @@
   box-shadow: 0 0 0 3px #a9debc40;
 }
 
-.visitor-key-disputed > span {
-  width: 18px;
-  height: 0;
-  border-top: 2px dashed currentColor;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
 .visitor-map-controls {
   position: absolute;
   z-index: 1;
@@ -321,12 +312,15 @@
 .visitor-map-controls button:disabled { opacity: 0.5; cursor: default; }
 
 .visitor-map-credit {
-  flex-basis: 100%;
-  color: #c1d2c8;
-  font-size: 0.71rem;
+  display: block;
+  margin: 5px 2px 0;
+  color: var(--visitor-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: right;
 }
 
-.visitor-map .visitor-map-credit a { color: inherit; text-decoration: underline; }
+.visitor-dashboard .visitor-map-credit a { color: inherit; text-decoration: underline; }
 
 .visitor-origins h4,
 .visitor-trend h4 {

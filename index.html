@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="atlas.css?v=20261128-traffic" />
     <link rel="stylesheet" href="projects.css?v=20261128-terrain" />
     <link rel="stylesheet" href="assets/maplibre-6.18.0/maplibre-gl.css" />
-    <link rel="stylesheet" href="reach.css?v=20261128-traffic-green" />
+    <link rel="stylesheet" href="reach.css?v=20261128-traffic-legend" />
   </head>
   <body>
     <div class="atlas-site" data-atlas-site>
@@ -566,32 +566,31 @@
             <p class="visitor-status" data-visitor-status role="status" hidden></p>
 
             <div class="visitor-geography">
-              <figure class="visitor-map">
-                <div class="visitor-map-stage">
-                  <div id="visitor-world-map" class="visitor-world-map" role="region" aria-label="World map showing visit counts by location" data-visitor-map></div>
-                  <div class="visitor-map-controls" role="group" aria-label="Map zoom" aria-controls="visitor-world-map" data-visitor-map-controls hidden>
-                    <button type="button" aria-label="Zoom in" data-visitor-zoom-in>+</button>
-                    <button type="button" aria-label="Zoom out" data-visitor-zoom-out>−</button>
+              <div>
+                <figure class="visitor-map">
+                  <div class="visitor-map-stage">
+                    <div id="visitor-world-map" class="visitor-world-map" role="region" aria-label="World map showing visit counts by location" data-visitor-map></div>
+                    <div class="visitor-map-controls" role="group" aria-label="Map zoom" aria-controls="visitor-world-map" data-visitor-map-controls hidden>
+                      <button type="button" aria-label="Zoom in" data-visitor-zoom-in>+</button>
+                      <button type="button" aria-label="Zoom out" data-visitor-zoom-out>−</button>
+                    </div>
+                    <aside id="visitor-origin-card" class="visitor-origin-card" aria-labelledby="visitor-origin-name" data-visitor-card hidden>
+                      <button class="visitor-origin-close" type="button" aria-label="Close location details" data-visitor-card-close>×</button>
+                      <h4 id="visitor-origin-name" data-visitor-card-name></h4>
+                      <p class="visitor-origin-place" data-visitor-card-place></p>
+                      <p class="visitor-origin-stats" aria-live="polite">
+                        <strong data-visitor-card-count></strong>
+                        <span data-visitor-card-share></span>
+                      </p>
+                    </aside>
                   </div>
-                  <aside id="visitor-origin-card" class="visitor-origin-card" aria-labelledby="visitor-origin-name" data-visitor-card hidden>
-                    <button class="visitor-origin-close" type="button" aria-label="Close location details" data-visitor-card-close>×</button>
-                    <h4 id="visitor-origin-name" data-visitor-card-name></h4>
-                    <p class="visitor-origin-place" data-visitor-card-place></p>
-                    <p class="visitor-origin-stats" aria-live="polite">
-                      <strong data-visitor-card-count></strong>
-                      <span data-visitor-card-share></span>
-                    </p>
-                  </aside>
-                </div>
-                <figcaption>
-                  <span class="visitor-key"><span aria-hidden="true"></span> City estimate</span>
-                  <span class="visitor-key visitor-key-country"><span aria-hidden="true"></span> Country only</span>
-                  <span class="visitor-key visitor-key-disputed"><span aria-hidden="true"></span> Disputed land border</span>
-                  <span>Larger dots mean more visits</span>
-                  <span data-visitor-selection aria-live="polite"></span>
-                  <small class="visitor-map-credit"><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · © <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></small>
-                </figcaption>
-              </figure>
+                  <figcaption>
+                    <span class="visitor-key"><span aria-hidden="true"></span> City estimate</span>
+                    <span class="visitor-key visitor-key-country"><span aria-hidden="true"></span> Country only</span>
+                  </figcaption>
+                </figure>
+                <small class="visitor-map-credit"><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></small>
+              </div>
 
               <section class="visitor-origins" aria-labelledby="visitor-origins-title">
                 <h4 id="visitor-origins-title">Top origins</h4>
@@ -1848,7 +1847,7 @@
 
     <script src="script.js?v=html-effects-20260730"></script>
     <script type="text/plain" data-retired-src="reboot.js?v=20260825"></script>
-    <script src="reach.js?v=20261128-traffic-green"></script>
+    <script src="reach.js?v=20261128-traffic-legend"></script>
     <script src="projects.js?v=20261128-terrain-drag"></script>
     <script src="atlas.js?v=20261128-traffic"></script>
   </body>

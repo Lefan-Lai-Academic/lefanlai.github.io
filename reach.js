@@ -13,7 +13,6 @@
   const status = dashboard.querySelector("[data-visitor-status]");
   const origins = dashboard.querySelector("[data-visitor-origins]");
   const empty = dashboard.querySelector("[data-visitor-empty]");
-  const selection = dashboard.querySelector("[data-visitor-selection]");
   const unmapped = dashboard.querySelector("[data-visitor-unmapped]");
   const trend = dashboard.querySelector("[data-visitor-trend]");
   const controls = [...dashboard.querySelectorAll("[data-visitor-range]")];
@@ -243,7 +242,6 @@
 
   function setSelection(origin = null) {
     selectedOrigin = origin?.key === selectedOrigin?.key ? null : origin;
-    selection.textContent = selectedOrigin?.allCities ? selectedOrigin.label : "";
     const selectedCountry = selectedOrigin?.code;
     mapMarkers.forEach((pin) => {
       const marker = pin.getElement();
@@ -263,7 +261,7 @@
   function selectCountry(code) {
     const visits = countryVisits.get(code);
     if (!visits) return;
-    setSelection({ code, key: "country:" + code, label: visitLabel(code, visits), allCities: true });
+    setSelection({ code, key: "country:" + code, allCities: true });
     const pin = mapMarkers.find((entry) => entry.getElement().dataset.country === code);
     if (selectedOrigin && pin && worldMap.getZoom() > 2) {
       worldMap.easeTo({ center: pin.getLngLat(), duration: reducedMotion.matches ? 0 : 300 });
