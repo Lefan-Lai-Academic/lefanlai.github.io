@@ -1,23 +1,18 @@
+const DAY = 86400;
 const DEFAULT_ORIGINS = [
   "https://www.lefanlai.com",
   "https://lefanlai.com",
   "http://localhost:5173",
 ];
 
-function allowedOrigins(env) {
-  return new Set(
-    (env.ALLOWED_ORIGINS || DEFAULT_ORIGINS.join(","))
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean),
-  );
+function isSiteOrigin(request, env) {
+  const origins = (env.ALLOWED_ORIGINS || DEFAULT_ORIGINS.join(",")).split(",").map((origin) => origin.trim());
+  return origins.includes(request.headers.get("Origin"));
 }
 
 function corsHeaders(request, env) {
-  const origin = request.headers.get("Origin") || "";
-  const allowed = allowedOrigins(env);
   return {
-    "Access-Control-Allow-Origin": allowed.has(origin) ? origin : DEFAULT_ORIGINS[0],
+    "Access-Control-Allow-Origin": isSiteOrigin(request, env) ? request.headers.get("Origin") : DEFAULT_ORIGINS[0],
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Max-Age": "86400",
@@ -36,152 +31,99 @@ function json(request, env, data, status = 200) {
   });
 }
 
-function countryName(code) {
-  if (!code) return "Unknown country";
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) || code;
-  } catch {
-    return code;
-  }
-}
-
-function referrerHost(value) {
-  if (!value) return "Direct";
-  try {
-    return new URL(value).hostname.replace(/^www\./, "") || "Direct";
-  } catch {
-    return "Direct";
-  }
-}
-
-function safeText(value, maximum = 96) {
-  return String(value || "").trim().slice(0, maximum);
-}
-
-function numeric(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
 async function collectVisit(request, env) {
-  const origin = request.headers.get("Origin") || "";
-  if (!allowedOrigins(env).has(origin)) return json(request, env, { error: "Origin not allowed" }, 403);
+  if (!isSiteOrigin(request, env)) return json(request, env, { error: "Origin not allowed" }, 403);
+  if (Number(request.headers.get("Content-Length") || 0) > 512) {
+    return json(request, env, { error: "Payload too large" }, 413);
+  }
 
-  const contentLength = Number(request.headers.get("Content-Length") || 0);
-  if (contentLength > 4096) return json(request, env, { error: "Payload too large" }, 413);
-
-  let payload;
+  let sessionId;
   try {
-    payload = await request.json();
+    const body = await request.text();
+    if (body.length > 512) return json(request, env, { error: "Payload too large" }, 413);
+    sessionId = JSON.parse(body)?.sessionId;
   } catch {
     return json(request, env, { error: "Invalid JSON" }, 400);
   }
-
-  const sessionId = safeText(payload.sessionId, 80);
-  if (!/^[a-zA-Z0-9-]{8,80}$/.test(sessionId)) {
+  if (typeof sessionId !== "string" || !/^[a-zA-Z0-9-]{8,80}$/.test(sessionId)) {
     return json(request, env, { error: "Invalid session" }, 400);
   }
 
-  const allowedPaths = new Set(["index", "news", "work", "reach", "about", "contact"]);
-  const path = allowedPaths.has(payload.path) ? payload.path : "index";
-  const device = ["desktop", "tablet", "mobile"].includes(payload.device) ? payload.device : "unknown";
-  const cf = request.cf || {};
-  const countryCode = safeText(cf.country, 2).toUpperCase();
-  const visitedAt = Math.floor(Date.now() / 1000);
-  const visitBucket = Math.floor(visitedAt / 3600);
+  const headers = corsHeaders(request, env);
+  if (request.headers.get("Sec-GPC") === "1" || request.headers.get("DNT") === "1" || request.cf?.botManagement?.verifiedBot) {
+    return new Response(null, { status: 204, headers });
+  }
 
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO visits (
-      visited_at, visit_bucket, session_id, path, referrer_host, device,
-      country_code, country, region, city, latitude, longitude
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(
-      visitedAt,
-      visitBucket,
-      sessionId,
-      path,
-      referrerHost(payload.referrer),
-      device,
-      countryCode,
-      countryName(countryCode),
-      safeText(cf.region, 80),
-      safeText(cf.city, 80),
-      numeric(cf.latitude),
-      numeric(cf.longitude),
-    )
-    .run();
+  const code = request.cf?.country?.toUpperCase() || "";
+  const country = /^[A-Z]{2}$/.test(code) && code !== "XX" ? code : "";
+  const now = Math.floor(Date.now() / 1000);
+  // These columns are shared with the original database. New records contain
+  // only the temporary session key, country, and time needed to count visits.
+  await env.DB.prepare(`
+    INSERT OR IGNORE INTO visits (visited_at, visit_bucket, session_id, path, country_code)
+    VALUES (?, ?, ?, 'index', ?)
+  `).bind(now, Math.floor(now / 3600), sessionId, country).run();
 
-  return new Response(null, { status: 204, headers: corsHeaders(request, env) });
-}
-
-function rangeSeconds(range) {
-  return range === "24h" ? 86400 : range === "7d" ? 604800 : 2592000;
+  return new Response(null, { status: 204, headers });
 }
 
 async function summary(request, env) {
-  const range = new URL(request.url).searchParams.get("range") || "30d";
+  const days = new URL(request.url).searchParams.get("range") === "7d" ? 7 : 30;
   const now = Math.floor(Date.now() / 1000);
-  const rangeStart = now - rangeSeconds(range);
-  const dayStart = now - 86400;
-  const weekStart = now - 604800;
-
-  const results = await env.DB.batch([
-    env.DB.prepare("SELECT COUNT(*) AS value FROM visits"),
-    env.DB.prepare("SELECT COUNT(*) AS value FROM visits WHERE visited_at >= ?").bind(dayStart),
-    env.DB.prepare("SELECT COUNT(*) AS value FROM visits WHERE visited_at >= ?").bind(weekStart),
-    env.DB.prepare("SELECT COUNT(DISTINCT country_code) AS value FROM visits WHERE country_code <> ''"),
-    env.DB.prepare(
-      `SELECT city, country, country_code AS countryCode,
-        ROUND(AVG(latitude), 4) AS latitude,
-        ROUND(AVG(longitude), 4) AS longitude,
-        COUNT(*) AS visits
+  const today = Math.floor(now / DAY) * DAY;
+  const start = today - (days - 1) * DAY;
+  const [range, lastDay, locations, daily] = await env.DB.batch([
+    env.DB.prepare("SELECT COUNT(DISTINCT session_id) AS visits FROM visits WHERE visited_at >= ? AND visited_at <= ?").bind(start, now),
+    env.DB.prepare("SELECT COUNT(DISTINCT session_id) AS visits FROM visits WHERE visited_at >= ? AND visited_at <= ?").bind(now - DAY, now),
+    env.DB.prepare(`
+      SELECT UPPER(country_code) AS code, COUNT(DISTINCT session_id) AS visits
       FROM visits
-      WHERE visited_at >= ? AND city <> '' AND latitude IS NOT NULL AND longitude IS NOT NULL
-      GROUP BY city, country, country_code
-      ORDER BY visits DESC
-      LIMIT 24`,
-    ).bind(rangeStart),
-    env.DB.prepare(
-      `SELECT city, country, path, visited_at AS visitedAt
+      WHERE visited_at >= ? AND visited_at <= ? AND UPPER(country_code) GLOB '[A-Z][A-Z]'
+        AND UPPER(country_code) <> 'XX'
+      GROUP BY UPPER(country_code)
+      ORDER BY visits DESC, code
+    `).bind(start, now),
+    env.DB.prepare(`
+      SELECT CAST(visited_at / 86400 AS INTEGER) AS day, COUNT(DISTINCT session_id) AS visits
       FROM visits
-      ORDER BY visited_at DESC
-      LIMIT 8`,
-    ),
+      WHERE visited_at >= ? AND visited_at <= ?
+      GROUP BY day
+    `).bind(start, now),
   ]);
 
-  const value = (index) => Number(results[index]?.results?.[0]?.value || 0);
-  const locations = results[4]?.results || [];
-  const recent = (results[5]?.results || []).map((visit) => ({
-    ...visit,
-    visitedAt: new Date(Number(visit.visitedAt) * 1000).toISOString(),
-    path: visit.path === "work" ? "Publications" : visit.path === "index" ? "Overview" : `${visit.path.charAt(0).toUpperCase()}${visit.path.slice(1)}`,
-  }));
-
+  const countries = locations.results || [];
+  const countsByDay = new Map((daily.results || []).map(({ day, visits }) => [day, visits]));
   return json(request, env, {
+    range: `${days}d`,
     summary: {
-      total: value(0),
-      day: value(1),
-      week: value(2),
-      countries: value(3),
+      visits: Number(range.results?.[0]?.visits || 0),
+      last24h: Number(lastDay.results?.[0]?.visits || 0),
+      countries: countries.length,
     },
-    locations,
-    recent,
-    generatedAt: new Date().toISOString(),
+    countries,
+    daily: Array.from({ length: days }, (_, index) => {
+      const day = start / DAY + index;
+      return {
+        date: new Date(day * DAY * 1000).toISOString().slice(0, 10),
+        visits: countsByDay.get(day) || 0,
+      };
+    }),
   });
 }
 
 export default {
   async fetch(request, env) {
-    if (!env.DB) return json(request, env, { error: "D1 binding DB is missing" }, 503);
-    const url = new URL(request.url);
-
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    if (!env.DB) return json(request, env, { error: "Statistics unavailable" }, 503);
+    const { pathname } = new URL(request.url);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    if (request.method === "GET" && pathname === "/health") return json(request, env, { ok: true });
+    try {
+      if (request.method === "POST" && pathname === "/collect") return await collectVisit(request, env);
+      if (request.method === "GET" && pathname === "/summary") return await summary(request, env);
+    } catch (error) {
+      console.error("Reach request failed", error.message);
+      return json(request, env, { error: "Statistics temporarily unavailable" }, 503);
     }
-    if (request.method === "POST" && url.pathname === "/collect") return collectVisit(request, env);
-    if (request.method === "GET" && url.pathname === "/summary") return summary(request, env);
-    if (request.method === "GET" && url.pathname === "/health") return json(request, env, { ok: true });
     return json(request, env, { error: "Not found" }, 404);
   },
 };

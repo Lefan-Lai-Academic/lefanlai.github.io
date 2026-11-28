@@ -1,0 +1,255 @@
+(() => {
+  const dashboard = document.querySelector("[data-visitor-analytics]");
+  if (!dashboard) return;
+
+  const panel = dashboard.closest("[data-atlas-panel]");
+  const endpoint = dashboard.dataset.visitorEndpoint;
+  const map = dashboard.querySelector("[data-visitor-map]");
+  const status = dashboard.querySelector("[data-visitor-status]");
+  const origins = dashboard.querySelector("[data-visitor-origins]");
+  const empty = dashboard.querySelector("[data-visitor-empty]");
+  const selection = dashboard.querySelector("[data-visitor-selection]");
+  const trend = dashboard.querySelector("[data-visitor-trend]");
+  const controls = [...dashboard.querySelectorAll("[data-visitor-range]")];
+  const formatNumber = new Intl.NumberFormat("en");
+  const formatDate = new Intl.DateTimeFormat("en-NZ", { month: "short", day: "numeric", timeZone: "UTC" });
+  const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+  const svgNamespace = "http://www.w3.org/2000/svg";
+
+  let paths = new Map();
+  let countryVisits = new Map();
+  let mapTask;
+  let range = "30d";
+  let selectedCountry = "";
+  let request;
+  let lastLoaded = 0;
+  let summaryUnavailable = false;
+  let mapUnavailable = false;
+
+  async function recordVisit() {
+    if (!["www.lefanlai.com", "lefanlai.com"].includes(location.hostname)) return;
+    if (navigator.globalPrivacyControl || navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
+
+    try {
+      const key = "lefan-visit-session";
+      const now = Date.now();
+      let previous;
+      try { previous = JSON.parse(sessionStorage.getItem(key) || "null"); } catch {}
+      const sessionId = previous?.id && now - previous.seen < 30 * 60 * 1000
+        ? previous.id
+        : crypto.randomUUID();
+      try { sessionStorage.setItem(key, JSON.stringify({ id: sessionId, seen: now })); } catch {}
+      await fetch(endpoint + "/collect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId }),
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        keepalive: true,
+      });
+    } catch {
+      // Missing analytics must never interrupt normal navigation.
+    }
+  }
+
+  const recording = recordVisit();
+
+  function showStatus() {
+    status.hidden = !summaryUnavailable && !mapUnavailable;
+    status.textContent = summaryUnavailable
+      ? "Visit statistics are temporarily unavailable."
+      : mapUnavailable ? "The map could not load. Visit totals and origins are still available." : "";
+  }
+
+  function svg(tag, attributes) {
+    const element = document.createElementNS(svgNamespace, tag);
+    Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
+    return element;
+  }
+
+  function setSelection(code) {
+    selectedCountry = code === selectedCountry ? "" : code;
+    const visits = countryVisits.get(selectedCountry);
+    selection.textContent = visits
+      ? countryNames.of(selectedCountry) + " · " + formatNumber.format(visits) + (visits === 1 ? " visit" : " visits")
+      : "";
+    paths.forEach((path, iso) => path.toggleAttribute("data-selected", iso === selectedCountry));
+    origins.querySelectorAll("button").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.country === selectedCountry));
+    });
+  }
+
+  function updateMap() {
+    const maximum = Math.max(1, ...countryVisits.values());
+    paths.forEach((path, code) => {
+      const count = countryVisits.get(code) || 0;
+      path.toggleAttribute("data-has-visits", count > 0);
+      path.style.setProperty("--visitor-strength", (25 + 75 * Math.sqrt(count / maximum)).toFixed(1) + "%");
+      const tooltip = path.firstElementChild;
+      tooltip.textContent = count
+        ? countryNames.of(code) + " · " + formatNumber.format(count) + (count === 1 ? " visit" : " visits")
+        : path.dataset.name;
+    });
+  }
+
+  async function loadMap() {
+    const [world, codes] = await Promise.all([
+      fetch("assets/world-countries-110m.json").then((response) => {
+        if (!response.ok) throw new Error("Map geography unavailable");
+        return response.json();
+      }),
+      fetch("assets/world-country-codes.json").then((response) => {
+        if (!response.ok) throw new Error("Country codes unavailable");
+        return response.json();
+      }),
+    ]);
+    const { d3, topojson } = window;
+    const countries = topojson.feature(world, world.objects.countries);
+    countries.features = countries.features.filter((country) => country.properties.name !== "Antarctica");
+    const projection = d3.geoNaturalEarth1().fitExtent([[18, 18], [942, 431]], countries);
+    const outline = d3.geoPath(projection);
+    const fragment = document.createDocumentFragment();
+    fragment.append(svg("path", { class: "visitor-gridline", d: outline(d3.geoGraticule10()) }));
+    paths = new Map();
+    for (const country of countries.features) {
+      const code = codes[String(country.id).padStart(3, "0")];
+      const path = svg("path", { class: "visitor-country", d: outline(country) });
+      path.dataset.name = country.properties.name;
+      const tooltip = svg("title", {});
+      tooltip.textContent = country.properties.name;
+      path.append(tooltip);
+      if (code) {
+        paths.set(code, path);
+        path.addEventListener("click", () => {
+          if (countryVisits.has(code)) setSelection(code);
+        });
+      }
+      fragment.append(path);
+    }
+    map.replaceChildren(fragment);
+    updateMap();
+    if (countryVisits.has(selectedCountry)) {
+      paths.get(selectedCountry)?.setAttribute("data-selected", "");
+    }
+  }
+
+  function renderOrigins(rows) {
+    const fragment = document.createDocumentFragment();
+    rows.slice(0, 8).forEach(({ code, visits }) => {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      const name = document.createElement("span");
+      const count = document.createElement("strong");
+      button.type = "button";
+      button.dataset.country = code;
+      button.setAttribute("aria-pressed", "false");
+      name.textContent = countryNames.of(code);
+      count.textContent = formatNumber.format(visits);
+      button.append(name, count);
+      button.addEventListener("click", () => setSelection(code));
+      row.append(button);
+      fragment.append(row);
+    });
+    origins.replaceChildren(fragment);
+    empty.hidden = rows.length > 0;
+  }
+
+  function renderTrend(days) {
+    const bars = trend.querySelector("[data-visitor-bars]");
+    const highest = Math.max(1, ...days.map((day) => day.visits));
+    bars.replaceChildren(...days.map(({ date, visits }) => {
+      const bar = document.createElement("span");
+      const label = formatDate.format(new Date(date + "T00:00:00Z")) + " · " + formatNumber.format(visits) + (visits === 1 ? " visit" : " visits");
+      bar.role = "listitem";
+      bar.title = label;
+      bar.setAttribute("aria-label", label);
+      bar.style.setProperty("--visitor-bar-height", (visits / highest * 100).toFixed(1) + "%");
+      bar.toggleAttribute("data-empty", visits === 0);
+      return bar;
+    }));
+    for (const [selector, day] of [["[data-visitor-first]", days[0]], ["[data-visitor-last]", days.at(-1)]]) {
+      const time = trend.querySelector(selector);
+      time.dateTime = day.date;
+      time.textContent = formatDate.format(new Date(day.date + "T00:00:00Z"));
+    }
+    trend.hidden = false;
+  }
+
+  function renderSummary(data) {
+    const stats = {
+      "[data-visitor-total]": data.summary.visits,
+      "[data-visitor-count]": data.summary.countries,
+      "[data-visitor-today]": data.summary.last24h,
+    };
+    Object.entries(stats).forEach(([selector, value]) => {
+      dashboard.querySelector(selector).textContent = formatNumber.format(value);
+    });
+    const rows = data.countries.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && visits > 0);
+    countryVisits = new Map(rows.map(({ code, visits }) => [code, visits]));
+    setSelection("");
+    renderOrigins(rows);
+    renderTrend(data.daily);
+    updateMap();
+  }
+
+  async function refresh() {
+    if (panel.hidden) return;
+    mapTask ||= loadMap().then(() => {
+      mapUnavailable = false;
+      showStatus();
+    }).catch(() => {
+      mapUnavailable = true;
+      mapTask = undefined;
+      showStatus();
+    });
+    if (Date.now() - lastLoaded < 60_000 || request) return;
+
+    const current = new AbortController();
+    request = current;
+    dashboard.setAttribute("aria-busy", "true");
+    try {
+      // Record an arriving reader before attempting to include them in the totals.
+      await Promise.race([recording, new Promise((resolve) => setTimeout(resolve, 1000))]);
+      const response = await fetch(endpoint + "/summary?range=" + range, {
+        signal: current.signal, credentials: "omit", referrerPolicy: "no-referrer",
+      });
+      if (!response.ok) throw new Error("Summary unavailable");
+      const data = await response.json();
+      if (!data.summary || typeof data.summary.visits !== "number" || !Array.isArray(data.countries) ||
+          !Array.isArray(data.daily) || !data.daily.length) throw new Error("Invalid summary");
+      if (!current.signal.aborted) {
+        renderSummary(data);
+        lastLoaded = Date.now();
+        summaryUnavailable = false;
+      }
+    } catch {
+      if (!current.signal.aborted) summaryUnavailable = true;
+    } finally {
+      if (request === current) {
+        request = undefined;
+        dashboard.removeAttribute("aria-busy");
+        showStatus();
+      }
+    }
+  }
+
+  controls.forEach((button) => button.addEventListener("click", () => {
+    const chosen = button.dataset.visitorRange;
+    if (chosen === range && (request || !summaryUnavailable)) return;
+    range = chosen;
+    lastLoaded = 0;
+    request?.abort();
+    request = undefined;
+    countryVisits.clear();
+    setSelection("");
+    origins.replaceChildren();
+    empty.hidden = true;
+    trend.hidden = true;
+    dashboard.querySelectorAll(".visitor-facts dd").forEach((total) => { total.textContent = "—"; });
+    updateMap();
+    controls.forEach((control) => control.setAttribute("aria-pressed", String(control === button)));
+    refresh();
+  }));
+  new MutationObserver(refresh).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  refresh();
+})();
