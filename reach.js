@@ -29,6 +29,7 @@
   const msPerDay = 86_400_000;
   const worldBounds = [[-179.9, -60], [179.9, 79]];
   const worldPadding = 12;
+  const worldWidthAtZoomZero = 512;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   let worldMap;
@@ -334,6 +335,10 @@
     zoomOut.disabled = worldMap.getZoom() <= worldMap.getMinZoom(true) + 0.01;
   }
 
+  function minimumOverviewZoom() {
+    return Math.max(-2, Math.log2(map.clientWidth / worldWidthAtZoomZero));
+  }
+
   function changeZoom(step) {
     if (!worldMap) return;
     const zoom = worldMap.getZoom() + step;
@@ -389,13 +394,14 @@
       transformStyle: greenBasemap,
       bounds: worldBounds,
       fitBoundsOptions: { padding: worldPadding },
+      minZoom: minimumOverviewZoom(),
       maxZoom: 9,
       maxPitch: 0,
       dragRotate: false,
       touchPitch: false,
       scrollZoom: true,
       cooperativeGestures: matchMedia("(pointer: coarse)").matches,
-      renderWorldCopies: false,
+      renderWorldCopies: true,
       attributionControl: false,
     });
     try {
@@ -417,6 +423,11 @@
     worldMap.on("move", positionCard);
     worldMap.on("moveend", updateVisibleMarkers);
     worldMap.on("zoomend", updateZoomControls);
+    worldMap.on("resize", () => {
+      if (map.clientWidth) worldMap.setMinZoom(minimumOverviewZoom());
+      updateZoomControls();
+      updateVisibleMarkers();
+    });
     mapControls.hidden = false;
     updateZoomControls();
   }
