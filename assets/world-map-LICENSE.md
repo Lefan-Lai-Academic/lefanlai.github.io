@@ -23,3 +23,8 @@ https://www.naturalearthdata.com/about/terms-of-use/
 The numeric-to-alpha-2 lookup in `world-country-codes.json` is based on the
 United Nations Statistics Division M49 code table:
 https://unstats.un.org/unsd/methodology/m49/overview/
+
+The representative coordinates in `world-country-points.json` are derived
+from the Google Dataset Publishing Language country coordinate table:
+https://developers.google.com/public-data/docs/canonical/countries_csv
+The values are rounded and stored longitude first.

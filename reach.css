@@ -166,9 +166,36 @@
 }
 
 .visitor-map .visitor-country[data-selected] {
-  fill: #ffd993;
+  fill: #a6a070;
   stroke: #fff2d3;
   stroke-width: 1.6;
+}
+
+.visitor-marker {
+  cursor: pointer;
+  outline: none;
+}
+
+.visitor-marker-hit { fill: transparent; pointer-events: all; }
+
+.visitor-marker-halo {
+  fill: #f3bb71;
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.visitor-marker-dot {
+  fill: #ffcb83;
+  stroke: #1b382e;
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.visitor-marker:is(:hover, :focus-visible, [aria-pressed="true"]) .visitor-marker-halo { opacity: 0.5; }
+
+.visitor-marker:is(:hover, :focus-visible, [aria-pressed="true"]) .visitor-marker-dot {
+  fill: #fff0bb;
+  stroke: #fff0bb;
 }
 
 .visitor-map figcaption {
@@ -185,7 +212,14 @@
 }
 
 .visitor-key { display: inline-flex; align-items: center; gap: 8px; }
-.visitor-key > span { width: 36px; height: 6px; border-radius: 8px; background: linear-gradient(90deg, #619886, #edbd7a); }
+.visitor-key > span {
+  width: 8px;
+  height: 8px;
+  margin-inline: 3px;
+  border-radius: 50%;
+  background: #ffcb83;
+  box-shadow: 0 0 0 3px #f3bb7140;
+}
 
 .visitor-origins h4,
 .visitor-trend h4 {

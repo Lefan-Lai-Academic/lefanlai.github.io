@@ -24,6 +24,8 @@
   const msPerDay = 86_400_000;
 
   let paths = new Map();
+  let markerPositions = new Map();
+  let markers;
   let countryVisits = new Map();
   let mapTask;
   let rangeQuery = "range=30d";
@@ -75,16 +77,61 @@
     return element;
   }
 
+  function visitLabel(code, visits) {
+    return countryNames.of(code) + " · " + formatNumber.format(visits) + (visits === 1 ? " visit" : " visits");
+  }
+
   function setSelection(code) {
     selectedCountry = code === selectedCountry ? "" : code;
     const visits = countryVisits.get(selectedCountry);
     selection.textContent = visits
-      ? countryNames.of(selectedCountry) + " · " + formatNumber.format(visits) + (visits === 1 ? " visit" : " visits")
+      ? visitLabel(selectedCountry, visits)
       : "";
     paths.forEach((path, iso) => path.toggleAttribute("data-selected", iso === selectedCountry));
+    markers?.querySelectorAll("[data-visitor-marker]").forEach((marker) => {
+      marker.setAttribute("aria-pressed", String(marker.dataset.visitorMarker === selectedCountry));
+    });
     origins.querySelectorAll("button").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.country === selectedCountry));
     });
+  }
+
+  function renderMarkers(maximum) {
+    if (!markers) return;
+    const fragment = document.createDocumentFragment();
+    const locations = [...countryVisits].sort((left, right) => right[1] - left[1]);
+    for (const [code, visits] of locations) {
+      const point = markerPositions.get(code);
+      if (!point) continue;
+      const radius = 5.4 + 5.6 * Math.sqrt(visits / Math.max(4, maximum));
+      const label = visitLabel(code, visits);
+      const marker = svg("g", {
+        class: "visitor-marker",
+        transform: "translate(" + point.join(" ") + ")",
+        tabindex: "0",
+        role: "button",
+        "aria-label": label,
+        "aria-pressed": String(code === selectedCountry),
+        "data-visitor-marker": code,
+      });
+      const tooltip = svg("title", {});
+      tooltip.textContent = label;
+      marker.append(
+        tooltip,
+        svg("circle", { class: "visitor-marker-hit", r: Math.max(19, radius + 6) }),
+        svg("circle", { class: "visitor-marker-halo", r: radius + 4 }),
+        svg("circle", { class: "visitor-marker-dot", r: radius }),
+      );
+      marker.addEventListener("click", () => setSelection(code));
+      marker.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          setSelection(code);
+        }
+      });
+      fragment.append(marker);
+    }
+    markers.replaceChildren(fragment);
   }
 
   function updateMap() {
@@ -92,32 +139,40 @@
     paths.forEach((path, code) => {
       const count = countryVisits.get(code) || 0;
       path.toggleAttribute("data-has-visits", count > 0);
-      path.style.setProperty("--visitor-strength", (25 + 75 * Math.sqrt(count / maximum)).toFixed(1) + "%");
+      path.style.setProperty("--visitor-strength", (12 + 32 * Math.sqrt(count / maximum)).toFixed(1) + "%");
       const tooltip = path.firstElementChild;
       tooltip.textContent = count
-        ? countryNames.of(code) + " · " + formatNumber.format(count) + (count === 1 ? " visit" : " visits")
+        ? visitLabel(code, count)
         : path.dataset.name;
     });
+    renderMarkers(maximum);
+  }
+
+  async function loadMapAsset(file) {
+    const response = await fetch("assets/" + file);
+    if (!response.ok) throw new Error("Map asset unavailable");
+    return response.json();
   }
 
   async function loadMap() {
-    const [world, codes] = await Promise.all([
-      fetch("assets/world-countries-110m.json").then((response) => {
-        if (!response.ok) throw new Error("Map geography unavailable");
-        return response.json();
-      }),
-      fetch("assets/world-country-codes.json").then((response) => {
-        if (!response.ok) throw new Error("Country codes unavailable");
-        return response.json();
-      }),
+    const [world, codes, coordinates] = await Promise.all([
+      loadMapAsset("world-countries-110m.json"),
+      loadMapAsset("world-country-codes.json"),
+      loadMapAsset("world-country-points.json").catch(() => ({})),
     ]);
     const { d3, topojson } = window;
     const countries = topojson.feature(world, world.objects.countries);
     countries.features = countries.features.filter((country) => country.properties.name !== "Antarctica");
     const projection = d3.geoNaturalEarth1().fitExtent([[18, 18], [942, 431]], countries);
     const outline = d3.geoPath(projection);
-    const fragment = document.createDocumentFragment();
-    fragment.append(svg("path", { class: "visitor-gridline", d: outline(d3.geoGraticule10()) }));
+    const geography = svg("g", { "aria-hidden": "true" });
+    geography.append(svg("path", { class: "visitor-gridline", d: outline(d3.geoGraticule10()) }));
+    markerPositions = new Map();
+    for (const [code, coordinate] of Object.entries(coordinates)) {
+      if (code !== "AQ" && Array.isArray(coordinate) && coordinate.length === 2 && coordinate.every(Number.isFinite)) {
+        markerPositions.set(code, projection(coordinate));
+      }
+    }
     paths = new Map();
     for (const country of countries.features) {
       const code = codes[String(country.id).padStart(3, "0")];
@@ -128,13 +183,18 @@
       path.append(tooltip);
       if (code) {
         paths.set(code, path);
+        if (!markerPositions.has(code)) {
+          const center = outline.centroid(country);
+          if (center.every(Number.isFinite)) markerPositions.set(code, center);
+        }
         path.addEventListener("click", () => {
           if (countryVisits.has(code)) setSelection(code);
         });
       }
-      fragment.append(path);
+      geography.append(path);
     }
-    map.replaceChildren(fragment);
+    markers = svg("g", { "aria-label": "Visit origins" });
+    map.replaceChildren(geography, markers);
     updateMap();
     if (countryVisits.has(selectedCountry)) {
       paths.get(selectedCountry)?.setAttribute("data-selected", "");
