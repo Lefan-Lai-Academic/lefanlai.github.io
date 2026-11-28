@@ -566,10 +566,11 @@
 
             <div class="visitor-geography">
               <figure class="visitor-map">
-                <svg viewBox="0 0 960 450" role="group" aria-label="World map with one dot per visit" data-visitor-map></svg>
+                <svg viewBox="0 0 960 450" role="group" aria-label="World map showing visit counts by location" data-visitor-map></svg>
                 <figcaption>
                   <span class="visitor-key"><span aria-hidden="true"></span> City estimate</span>
                   <span class="visitor-key visitor-key-country"><span aria-hidden="true"></span> Country only</span>
+                  <span>Larger dots mean more visits</span>
                   <span data-visitor-selection aria-live="polite"></span>
                 </figcaption>
               </figure>
@@ -589,7 +590,7 @@
               <figcaption><time data-visitor-first></time><time data-visitor-last></time></figcaption>
             </figure>
 
-            <p class="visitor-note"><span data-visitor-history hidden>Records begin <time></time>. </span>Each dot represents one browsing session. Dots from the same place are spaced for readability. Dates use UTC.<span data-visitor-unmapped hidden></span></p>
+            <p class="visitor-note"><span data-visitor-history hidden>Records begin <time></time>. </span>Visits count browsing sessions. Dates use UTC.<span data-visitor-unmapped hidden></span></p>
           </div>
         </section>
 
@@ -1832,7 +1833,7 @@
     <script src="assets/d3-array-3.2.4.min.js"></script>
     <script src="assets/d3-geo-3.1.1.min.js"></script>
     <script src="assets/topojson-client-3.1.0.min.js"></script>
-    <script src="reach.js?v=20261128-traffic-cities"></script>
+    <script src="reach.js?v=20261128-traffic-bubbles"></script>
     <script src="projects.js?v=20261128-terrain-drag"></script>
     <script src="atlas.js?v=20261128-traffic"></script>
   </body>

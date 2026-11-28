@@ -106,23 +106,6 @@
     if (visits) setSelection({ code, key: "country:" + code, label: visitLabel(code, visits), allCities: true });
   }
 
-  function dotPattern(visits) {
-    const spacing = Math.min(12, 54 / Math.sqrt(visits));
-    const radius = Math.min(5, spacing * 0.42);
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    const dots = [];
-    for (let index = 0; index < visits; index++) {
-      const distance = spacing * Math.sqrt(index);
-      const x = Math.cos(index * goldenAngle) * distance;
-      const y = (Math.sin(index * goldenAngle) * distance).toFixed(2);
-      const size = radius.toFixed(2);
-      dots.push("M" + (x - radius).toFixed(2) + "," + y
-        + "a" + size + "," + size + " 0 1,0 " + (radius * 2).toFixed(2) + ",0"
-        + "a" + size + "," + size + " 0 1,0 " + (-radius * 2).toFixed(2) + ",0Z");
-    }
-    return { path: dots.join(""), radius: spacing * Math.sqrt(visits - 1) + radius };
-  }
-
   function markerPosition(anchor, radius, placed) {
     const available = ([x, y]) => placed.every(({ point, radius: other }) =>
       Math.hypot(x - point[0], y - point[1]) >= radius + other);
@@ -159,10 +142,12 @@
         ? city + ", " + areaLabel + visitLabel(code, visits)
         : visitLabel(code, visits) + " (country only)";
       const origin = { code, key, label };
-      const pattern = dotPattern(visits);
-      const radius = Math.max(19, pattern.radius + 5);
-      const point = markerPosition(anchor, radius, placed);
-      placed.push({ point, radius });
+      // Grow marker area with traffic while keeping busy locations from covering the map.
+      const relativeArea = visits / (1 + (visits - 1) / 24);
+      const dotRadius = 6 * Math.sqrt(relativeArea);
+      const hitRadius = Math.max(19, dotRadius + 5);
+      const point = markerPosition(anchor, hitRadius, placed);
+      placed.push({ point, radius: hitRadius });
       if (point !== anchor) {
         leaders.append(svg("line", {
           class: "visitor-marker-leader",
@@ -185,9 +170,9 @@
       tooltip.textContent = label;
       marker.append(
         tooltip,
-        svg("circle", { class: "visitor-marker-hit", r: radius }),
-        svg("circle", { class: "visitor-marker-halo", r: pattern.radius + 4 }),
-        svg("path", { class: "visitor-marker-dot", d: pattern.path }),
+        svg("circle", { class: "visitor-marker-hit", r: hitRadius }),
+        svg("circle", { class: "visitor-marker-halo", r: dotRadius + 4 }),
+        svg("circle", { class: "visitor-marker-dot", r: dotRadius }),
       );
       marker.addEventListener("click", () => setSelection(origin));
       marker.addEventListener("keydown", (event) => {
