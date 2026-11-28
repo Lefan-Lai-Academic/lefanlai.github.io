@@ -270,9 +270,10 @@
 
   stage.addEventListener("pointermove", (event) => {
     if (!drag || drag.id !== event.pointerId) return;
+    // Move the near side of the terrain with the pointer.
     moveCamera({
-      yaw: drag.camera.yaw + (event.clientX - drag.x) * 0.65,
-      elevation: Math.max(18, Math.min(90, drag.camera.elevation - (event.clientY - drag.y) * 0.4)),
+      yaw: drag.camera.yaw - (event.clientX - drag.x) * 0.65,
+      elevation: Math.max(18, Math.min(90, drag.camera.elevation + (event.clientY - drag.y) * 0.4)),
     });
   });
 
@@ -289,10 +290,10 @@
   stage.addEventListener("keydown", (event) => {
     const next = { ...camera };
     switch (event.key) {
-      case "ArrowLeft": next.yaw -= 15; break;
-      case "ArrowRight": next.yaw += 15; break;
-      case "ArrowUp": next.elevation = Math.min(90, next.elevation + 10); break;
-      case "ArrowDown": next.elevation = Math.max(18, next.elevation - 10); break;
+      case "ArrowLeft": next.yaw += 15; break;
+      case "ArrowRight": next.yaw -= 15; break;
+      case "ArrowUp": next.elevation = Math.max(18, next.elevation - 10); break;
+      case "ArrowDown": next.elevation = Math.min(90, next.elevation + 10); break;
       case "Home": Object.assign(next, initialView); break;
       default: return;
     }
