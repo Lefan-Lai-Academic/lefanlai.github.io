@@ -88,9 +88,13 @@ html body > .atlas-site[data-atlas-site] {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  html.atlas-cursor-ready .atlas-site,
-  html.atlas-cursor-ready .atlas-site * {
+  html.atlas-cursor-ready .atlas-site:not(:has(.projects-panel.is-active)),
+  html.atlas-cursor-ready .atlas-site:not(:has(.projects-panel.is-active)) * {
     cursor: none !important;
+  }
+
+  .atlas-site:has(.projects-panel.is-active) .atlas-cursor {
+    visibility: hidden;
   }
 }
 
