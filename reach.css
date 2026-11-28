@@ -149,12 +149,12 @@
 .visitor-world-map {
   isolation: isolate;
   height: clamp(205px, 38vw, 390px);
-  background: #ecf0ee;
+  background: #1b3932;
 }
 
 .visitor-origin-card {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   box-sizing: border-box;
   width: min(180px, calc(100% - 16px));
   max-height: calc(100% - 16px);
@@ -290,25 +290,34 @@
 }
 
 .visitor-map-controls {
-  display: inline-flex;
-  gap: 3px;
-  margin-inline-start: auto;
+  position: absolute;
+  z-index: 1;
+  inset: 10px 10px auto auto;
+  display: grid;
+  overflow: hidden;
+  border: 1px solid #c8d5cb;
+  border-radius: 7px;
+  background: #f6f7ef;
+  color: var(--visitor-ink);
+  box-shadow: 0 2px 9px #0e2a2255;
 }
 
 .visitor-map-controls button {
-  min-width: 36px;
-  min-height: 36px;
-  border: 1px solid #79988b;
-  border-radius: 5px;
-  padding: 0 9px;
-  background: #21473e;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 33px;
+  border: 0;
+  padding: 0;
+  background: transparent;
   color: inherit;
-  font: inherit;
+  font: 1.15rem/1 var(--atlas-body-font);
   cursor: pointer;
 }
 
-.visitor-map-controls button:is(:hover, :focus-visible) { background: #3b6759; }
-.visitor-map-controls button:focus-visible { outline-color: #fff0bb; }
+.visitor-map-controls button + button { border-top: 1px solid #d9e4dc; }
+.visitor-map-controls button:enabled:hover { background: #e4ebe2; }
+.visitor-dashboard .visitor-map-controls button:focus-visible { outline-offset: -3px; }
 .visitor-map-controls button:disabled { opacity: 0.5; cursor: default; }
 
 .visitor-map-credit {

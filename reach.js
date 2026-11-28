@@ -209,8 +209,22 @@
       const above = y - dot.height / 2 - gap - height;
       cardTop = above >= padding ? above : y + dot.height / 2 + gap;
     }
-    card.style.left = Math.max(padding, Math.min(maxLeft, cardLeft)) + "px";
-    card.style.top = Math.max(padding, Math.min(stage.height - height - padding, cardTop)) + "px";
+    const maxTop = stage.height - height - padding;
+    cardLeft = Math.max(padding, Math.min(maxLeft, cardLeft));
+    cardTop = Math.max(padding, Math.min(maxTop, cardTop));
+    if (!mapControls.hidden) {
+      const controls = mapControls.getBoundingClientRect();
+      const controlsLeft = controls.left - stage.left;
+      const controlsRight = controls.right - stage.left;
+      const controlsBottom = controls.bottom - stage.top;
+      if (cardLeft < controlsRight + gap && cardLeft + width > controlsLeft - gap && cardTop < controlsBottom + gap) {
+        const below = controlsBottom + gap;
+        if (below <= maxTop) cardTop = below;
+        else cardLeft = Math.max(padding, controlsLeft - width - gap);
+      }
+    }
+    card.style.left = cardLeft + "px";
+    card.style.top = cardTop + "px";
   }
 
   function showSelectedCard() {
@@ -324,11 +338,33 @@
 
   function changeZoom(step) {
     if (!worldMap) return;
+    const zoom = worldMap.getZoom() + step;
+    const duration = reducedMotion.matches ? 0 : 260;
+    if (step < 0 && zoom <= worldMap.getMinZoom(true) + 0.01) {
+      setSelection();
+      worldMap.fitBounds(worldBounds, { padding: worldPadding, duration });
+      return;
+    }
     worldMap.easeTo({
-      zoom: worldMap.getZoom() + step,
+      zoom,
       center: selectedOrigin?.coordinates || worldMap.getCenter(),
-      duration: reducedMotion.matches ? 0 : 260,
+      duration,
     });
+  }
+
+  function greenBasemap(_previous, style) {
+    const palette = {
+      background: { "background-color": "#52786c" },
+      water: { "fill-color": "#1b3932" },
+      boundary_2: { "line-color": "#1b3932", "line-opacity": 0.68 },
+      boundary_disputed: { "line-color": "#d8deae" },
+    };
+    return {
+      ...style,
+      layers: style.layers
+        .filter((layer) => Object.hasOwn(palette, layer.id))
+        .map((layer) => ({ ...layer, paint: { ...layer.paint, ...palette[layer.id] } })),
+    };
   }
 
   async function loadMap() {
@@ -339,13 +375,14 @@
     const instance = new library.Map({
       container: map,
       style: "https://tiles.openfreemap.org/styles/positron",
+      transformStyle: greenBasemap,
       bounds: worldBounds,
       fitBoundsOptions: { padding: worldPadding },
       maxZoom: 9,
       maxPitch: 0,
       dragRotate: false,
       touchPitch: false,
-      scrollZoom: false,
+      scrollZoom: true,
       cooperativeGestures: matchMedia("(pointer: coarse)").matches,
       renderWorldCopies: false,
       attributionControl: false,
@@ -547,10 +584,6 @@
   new ResizeObserver(positionCard).observe(mapStage);
   zoomIn.addEventListener("click", () => changeZoom(1));
   zoomOut.addEventListener("click", () => changeZoom(-1));
-  mapControls.querySelector("[data-visitor-zoom-reset]").addEventListener("click", () => {
-    setSelection();
-    worldMap?.fitBounds(worldBounds, { padding: worldPadding, duration: reducedMotion.matches ? 0 : 320 });
-  });
   function closeCard() {
     const trigger = selectedOrigin?.dot?.parentElement;
     setSelection();
