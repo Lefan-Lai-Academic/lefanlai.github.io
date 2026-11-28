@@ -11,15 +11,23 @@
   const selection = dashboard.querySelector("[data-visitor-selection]");
   const trend = dashboard.querySelector("[data-visitor-trend]");
   const controls = [...dashboard.querySelectorAll("[data-visitor-range]")];
+  const custom = dashboard.querySelector("[data-visitor-custom]");
+  const dateForm = dashboard.querySelector("[data-visitor-date-form]");
+  const startInput = dateForm.elements.namedItem("from");
+  const endInput = dateForm.elements.namedItem("to");
+  const dateError = dateForm.querySelector("[data-visitor-date-error]");
+  const history = dashboard.querySelector("[data-visitor-history]");
   const formatNumber = new Intl.NumberFormat("en");
-  const formatDate = new Intl.DateTimeFormat("en-NZ", { month: "short", day: "numeric", timeZone: "UTC" });
+  const formatDate = new Intl.DateTimeFormat("en-NZ", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
   const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
   const svgNamespace = "http://www.w3.org/2000/svg";
+  const msPerDay = 86_400_000;
 
   let paths = new Map();
   let countryVisits = new Map();
   let mapTask;
-  let range = "30d";
+  let rangeQuery = "range=30d";
+  let displayedDates;
   let selectedCountry = "";
   let request;
   let lastLoaded = 0;
@@ -156,6 +164,11 @@
 
   function renderTrend(days) {
     const bars = trend.querySelector("[data-visitor-bars]");
+    const scroll = bars.parentElement;
+    const scrollable = days.length > 60;
+    scroll.tabIndex = scrollable ? 0 : -1;
+    scroll.scrollLeft = 0;
+    bars.style.setProperty("--visitor-chart-width", scrollable ? (days.length * 10) + "px" : "0px");
     const highest = Math.max(1, ...days.map((day) => day.visits));
     bars.replaceChildren(...days.map(({ date, visits }) => {
       const bar = document.createElement("span");
@@ -177,13 +190,22 @@
 
   function renderSummary(data) {
     const stats = {
+      "[data-visitor-all-time]": data.summary.allTimeVisits,
       "[data-visitor-total]": data.summary.visits,
       "[data-visitor-count]": data.summary.countries,
       "[data-visitor-today]": data.summary.last24h,
     };
     Object.entries(stats).forEach(([selector, value]) => {
-      dashboard.querySelector(selector).textContent = formatNumber.format(value);
+      dashboard.querySelector(selector).textContent = Number.isFinite(value) ? formatNumber.format(value) : "—";
     });
+    const { firstDate } = data.summary;
+    history.hidden = !firstDate;
+    if (firstDate) {
+      const time = history.querySelector("time");
+      time.dateTime = firstDate;
+      time.textContent = formatDate.format(new Date(firstDate + "T00:00:00Z"));
+    }
+    displayedDates = { from: data.daily[0].date, to: data.daily.at(-1).date };
     const rows = data.countries.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && visits > 0);
     countryVisits = new Map(rows.map(({ code, visits }) => [code, visits]));
     setSelection("");
@@ -205,12 +227,13 @@
     if (Date.now() - lastLoaded < 60_000 || request) return;
 
     const current = new AbortController();
+    const query = rangeQuery;
     request = current;
     dashboard.setAttribute("aria-busy", "true");
     try {
       // Record an arriving reader before attempting to include them in the totals.
       await Promise.race([recording, new Promise((resolve) => setTimeout(resolve, 1000))]);
-      const response = await fetch(endpoint + "/summary?range=" + range, {
+      const response = await fetch(endpoint + "/summary?" + query, {
         signal: current.signal, credentials: "omit", referrerPolicy: "no-referrer",
       });
       if (!response.ok) throw new Error("Summary unavailable");
@@ -233,10 +256,10 @@
     }
   }
 
-  controls.forEach((button) => button.addEventListener("click", () => {
-    const chosen = button.dataset.visitorRange;
-    if (chosen === range && (request || !summaryUnavailable)) return;
-    range = chosen;
+  function selectRange(params) {
+    const nextQuery = new URLSearchParams(params).toString();
+    if (nextQuery === rangeQuery && (request || !summaryUnavailable)) return;
+    rangeQuery = nextQuery;
     lastLoaded = 0;
     request?.abort();
     request = undefined;
@@ -245,11 +268,44 @@
     origins.replaceChildren();
     empty.hidden = true;
     trend.hidden = true;
-    dashboard.querySelectorAll(".visitor-facts dd").forEach((total) => { total.textContent = "—"; });
+    dashboard.querySelectorAll("[data-visitor-total], [data-visitor-count]").forEach((total) => { total.textContent = "—"; });
     updateMap();
-    controls.forEach((control) => control.setAttribute("aria-pressed", String(control === button)));
+    controls.forEach((control) => control.setAttribute("aria-pressed", String(control.dataset.visitorRange === params.range)));
+    custom.toggleAttribute("data-applied", !params.range);
     refresh();
+  }
+
+  function setDateFormOpen(open) {
+    custom.setAttribute("aria-expanded", String(open));
+    dateForm.hidden = !open;
+    dateError.hidden = true;
+    if (!open) return;
+    const today = new Date().toISOString().slice(0, 10);
+    startInput.max = today;
+    endInput.max = today;
+    if (!custom.hasAttribute("data-applied")) {
+      startInput.value = displayedDates?.from || new Date(Date.now() - 29 * msPerDay).toISOString().slice(0, 10);
+      endInput.value = displayedDates?.to || today;
+    }
+  }
+
+  controls.forEach((button) => button.addEventListener("click", () => {
+    setDateFormOpen(false);
+    selectRange({ range: button.dataset.visitorRange });
   }));
+  custom.addEventListener("click", () => setDateFormOpen(dateForm.hidden));
+  dateForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const from = startInput.value;
+    const to = endInput.value;
+    const days = (Date.parse(to) - Date.parse(from)) / msPerDay + 1;
+    const message = days < 1
+      ? "Choose an end date on or after the start date."
+      : days > 366 ? "Choose a period of 366 days or fewer." : "";
+    dateError.textContent = message;
+    dateError.hidden = !message;
+    if (!message) selectRange({ from, to });
+  });
   new MutationObserver(refresh).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   refresh();
 })();

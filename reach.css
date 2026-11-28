@@ -30,7 +30,7 @@
   line-height: 1.1;
 }
 
-.visitor-ranges { display: flex; gap: 4px; }
+.visitor-ranges { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .visitor-ranges button {
   min-height: 42px;
@@ -45,7 +45,7 @@
 
 .visitor-ranges button:hover { color: var(--visitor-ink); }
 
-.visitor-ranges button[aria-pressed="true"] {
+.visitor-ranges button:is([aria-pressed="true"], [aria-expanded="true"], [data-applied]) {
   border-color: #bdd1c7;
   background: #edf4ef;
   color: var(--visitor-green);
@@ -56,9 +56,45 @@
   outline-offset: 2px;
 }
 
+.visitor-date-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  margin: 0 0 18px;
+}
+
+.visitor-date-form label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--visitor-muted);
+  font-size: 0.86rem;
+}
+
+.visitor-date-form input,
+.visitor-date-form button {
+  min-height: 42px;
+  border: 1px solid #bdd1c7;
+  border-radius: 3px;
+  padding: 6px 10px;
+  background: #fff;
+  color: var(--visitor-ink);
+  font: inherit;
+}
+
+.visitor-date-form button {
+  border-color: var(--visitor-green);
+  background: var(--visitor-green);
+  color: #fff;
+  cursor: pointer;
+}
+
+.visitor-date-form .visitor-status { flex-basis: 100%; margin: 0; }
+
 .visitor-facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0 0 22px;
   border-block: 1px solid var(--visitor-line);
 }
@@ -200,12 +236,15 @@
   padding-top: 14px;
 }
 
+.visitor-chart-scroll { overflow-x: auto; }
+
 .visitor-bars {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   align-items: end;
   gap: clamp(2px, 0.9vw, 8px);
+  min-width: var(--visitor-chart-width, 0);
   height: 86px;
   border-bottom: 1px solid var(--visitor-line);
 }
@@ -231,4 +270,10 @@
   .visitor-geography { grid-template-columns: minmax(0, 1fr); }
   .visitor-origins button { padding-inline: 5px; }
   .visitor-bars { height: 64px; }
+}
+
+@media (max-width: 500px) {
+  .visitor-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .visitor-facts div:nth-child(3) { border-left: 0; padding-left: 0; }
+  .visitor-facts div:nth-child(n+3) { border-top: 1px solid var(--visitor-line); }
 }

@@ -1,10 +1,10 @@
 # Reach analytics
 
-The integrated `#reach` tab displays visits by country or territory and UTC daily totals over the latest seven or thirty calendar days, including today. Visits are counted by temporary browsing-session key and are not a count of unique people. The last-24-hours figure uses a rolling window.
+The integrated Site Traffic tab (`#traffic`) displays visits by country or territory and UTC daily totals for the latest seven or thirty days, or a custom period of up to 366 days. Historical daily totals are reconstructed from timestamped visits in D1. The all-time figure counts all stored browsing sessions, and the last-24-hours figure uses a rolling window. Both are independent of the selected period.
 
 The Cloudflare Worker receives a random session identifier and derives the approximate country from the incoming request. New records do not store IP addresses, referrers, device information, city names, or coordinates. The summary API returns aggregate counts only. The frontend does not send visit events from local previews and honours Global Privacy Control and Do Not Track.
 
-`POST /collect` accepts visit events from the configured site origins. `GET /summary?range=7d` and `GET /summary?range=30d` return aggregated statistics. `GET /health` checks service availability.
+`POST /collect` accepts visit events from the configured site origins. `GET /summary?range=7d` and `GET /summary?range=30d` return aggregated statistics. Custom periods use `GET /summary?from=YYYY-MM-DD&to=YYYY-MM-DD` with both dates included. `GET /health` checks service availability.
 
 ## Deployment
 

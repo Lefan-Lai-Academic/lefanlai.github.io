@@ -13,9 +13,9 @@
     </script>
     <link rel="stylesheet" href="styles.css?v=html-effects-20260730" />
     <link rel="stylesheet" href="reboot.css?v=20260825" />
-    <link rel="stylesheet" href="atlas.css?v=20261128-audience" />
+    <link rel="stylesheet" href="atlas.css?v=20261128-traffic" />
     <link rel="stylesheet" href="projects.css?v=20261128-terrain" />
-    <link rel="stylesheet" href="reach.css?v=20261128-audience" />
+    <link rel="stylesheet" href="reach.css?v=20261128-traffic" />
   </head>
   <body>
     <div class="atlas-site" data-atlas-site>
@@ -41,7 +41,7 @@
             <button class="atlas-tab" type="button" data-atlas-target="projects" data-menu-index="03">Projects</button>
             <button class="atlas-tab" type="button" data-atlas-target="about" data-menu-index="04">About Me</button>
             <button class="atlas-tab" type="button" data-atlas-target="contact" data-menu-index="05">Contact</button>
-            <button class="atlas-tab" type="button" data-atlas-target="reach" data-menu-index="06">Reach</button>
+            <button class="atlas-tab" type="button" data-atlas-target="traffic" data-menu-index="06">Site Traffic</button>
           </nav>
         </div>
       </header>
@@ -537,19 +537,28 @@
           </div>
         </section>
 
-        <section class="atlas-panel visitor-panel" data-atlas-panel="reach" hidden aria-label="Reach">
-          <h2 class="atlas-visually-hidden">Reach</h2>
+        <section class="atlas-panel visitor-panel" data-atlas-panel="traffic" hidden aria-label="Site Traffic">
+          <h2 class="atlas-visually-hidden">Site Traffic</h2>
           <div class="visitor-dashboard" data-visitor-analytics data-visitor-endpoint="https://lefan-reach-analytics.reach-analytics.workers.dev">
             <header class="visitor-header">
               <h3>Where readers visit from</h3>
               <div class="visitor-ranges" role="group" aria-label="Date range">
                 <button type="button" data-visitor-range="7d" aria-pressed="false">7 days</button>
                 <button type="button" data-visitor-range="30d" aria-pressed="true">30 days</button>
+                <button type="button" data-visitor-custom aria-expanded="false" aria-controls="visitor-date-form">Custom dates</button>
               </div>
             </header>
 
+            <form class="visitor-date-form" id="visitor-date-form" data-visitor-date-form hidden>
+              <label>From <input type="date" name="from" required></label>
+              <label>To <input type="date" name="to" required></label>
+              <button type="submit">Apply dates</button>
+              <p class="visitor-status" data-visitor-date-error role="status" hidden></p>
+            </form>
+
             <dl class="visitor-facts">
-              <div><dt>Visits</dt><dd data-visitor-total>—</dd></div>
+              <div><dt>All-time visits</dt><dd data-visitor-all-time>—</dd></div>
+              <div><dt>Visits in period</dt><dd data-visitor-total>—</dd></div>
               <div><dt>Countries &amp; territories</dt><dd data-visitor-count>—</dd></div>
               <div><dt>Last 24 hours</dt><dd data-visitor-today>—</dd></div>
             </dl>
@@ -573,11 +582,13 @@
 
             <figure class="visitor-trend" aria-labelledby="visitor-trend-title" data-visitor-trend hidden>
               <h4 id="visitor-trend-title">Daily visits</h4>
-              <div class="visitor-bars" data-visitor-bars role="list"></div>
+              <div class="visitor-chart-scroll" aria-label="Daily visit chart">
+                <div class="visitor-bars" data-visitor-bars role="list"></div>
+              </div>
               <figcaption><time data-visitor-first></time><time data-visitor-last></time></figcaption>
             </figure>
 
-            <p class="visitor-note">Visits count browsing sessions. Locations are approximate and grouped by country or territory. Dates use UTC.</p>
+            <p class="visitor-note"><span data-visitor-history hidden>Records begin <time></time>. </span>Visits count browsing sessions. Locations are approximate. Dates use UTC.</p>
           </div>
         </section>
 
@@ -1820,9 +1831,9 @@
     <script src="assets/d3-array-3.2.4.min.js"></script>
     <script src="assets/d3-geo-3.1.1.min.js"></script>
     <script src="assets/topojson-client-3.1.0.min.js"></script>
-    <script src="reach.js?v=20261128-audience"></script>
+    <script src="reach.js?v=20261128-traffic"></script>
     <script src="projects.js?v=20261128-terrain-drag"></script>
-    <script src="atlas.js?v=20261124-news"></script>
+    <script src="atlas.js?v=20261128-traffic"></script>
   </body>
 </html>
 

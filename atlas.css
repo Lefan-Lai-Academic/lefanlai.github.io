@@ -186,7 +186,7 @@ html body > .atlas-site[data-atlas-site] {
   --tab-accent: #397aa6;
 }
 
-.atlas-tab[data-atlas-target="reach"] {
+.atlas-tab[data-atlas-target="traffic"] {
   --tab-accent: #bd7642;
 }
 
@@ -276,7 +276,7 @@ html body > .atlas-site[data-atlas-site] {
 .atlas-panel[data-atlas-panel="news"],
 .atlas-panel[data-atlas-panel="work"],
 .atlas-panel[data-atlas-panel="projects"],
-.atlas-panel[data-atlas-panel="reach"],
+.atlas-panel[data-atlas-panel="traffic"],
 .atlas-panel[data-atlas-panel="about"] {
   padding-top: clamp(16px, 2.1vw, 30px);
 }
