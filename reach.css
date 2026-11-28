@@ -146,7 +146,11 @@
 
 .visitor-map-stage { position: relative; }
 
-.visitor-map svg { display: block; width: 100%; height: auto; }
+.visitor-world-map {
+  isolation: isolate;
+  height: clamp(205px, 38vw, 390px);
+  background: #ecf0ee;
+}
 
 .visitor-origin-card {
   position: absolute;
@@ -212,66 +216,40 @@
 
 .visitor-origin-close:hover { background: #e4ebe2; }
 
-.visitor-map .visitor-gridline {
-  fill: none;
-  stroke: #a9c4b8;
-  stroke-opacity: 0.22;
-  stroke-width: 0.8;
-}
-
-.visitor-map .visitor-country {
-  fill: #52786c;
-  stroke: #173930;
-  stroke-width: 0.85;
-  stroke-linejoin: round;
-}
-
-.visitor-map .visitor-country[data-has-visits] {
-  fill: color-mix(in srgb, #eab26e var(--visitor-strength), #619886);
-  cursor: pointer;
-}
-
-.visitor-map .visitor-country[data-selected] {
-  fill: #a6a070;
-  stroke: #fff2d3;
-  stroke-width: 1.6;
-}
-
 .visitor-marker {
   --visitor-dot-color: #ffcb83;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
   cursor: pointer;
-  outline: none;
 }
 
-.visitor-marker[data-country-only] { --visitor-dot-color: #a9debc; }
-
-.visitor-marker-leader {
-  stroke: #d2e2d8;
-  stroke-width: 1.5;
-  opacity: 0.65;
-  pointer-events: none;
-}
-
-.visitor-marker-hit { fill: transparent; pointer-events: all; }
-
-.visitor-marker-halo {
-  fill: var(--visitor-dot-color);
-  opacity: 0.12;
-  pointer-events: none;
+.visitor-marker[data-country-only] {
+  --visitor-dot-color: #a9debc;
+  z-index: 0;
 }
 
 .visitor-marker-dot {
-  fill: var(--visitor-dot-color);
-  stroke: #1b382e;
-  stroke-width: 1;
+  width: var(--visitor-dot-size);
+  height: var(--visitor-dot-size);
+  border: 1px solid #23483c;
+  border-radius: 50%;
+  background: var(--visitor-dot-color);
+  box-shadow: 0 0 0 2px #32594a29;
   pointer-events: none;
 }
 
-.visitor-marker:is(:hover, :focus-visible, [aria-pressed="true"]) .visitor-marker-halo { opacity: 0.4; }
+.visitor-marker:is(:focus-visible, [aria-expanded="true"]) { z-index: 2; }
 
 .visitor-marker:is(:hover, :focus-visible, [aria-pressed="true"]) .visitor-marker-dot {
-  fill: #fff0bb;
-  stroke: #fff0bb;
+  box-shadow: 0 0 0 3px #32594a59;
+  background: #fff0bb;
 }
 
 .visitor-map figcaption {
@@ -301,6 +279,45 @@
   background: #a9debc;
   box-shadow: 0 0 0 3px #a9debc40;
 }
+
+.visitor-key-disputed > span {
+  width: 18px;
+  height: 0;
+  border-top: 2px dashed currentColor;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.visitor-map-controls {
+  display: inline-flex;
+  gap: 3px;
+  margin-inline-start: auto;
+}
+
+.visitor-map-controls button {
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid #79988b;
+  border-radius: 5px;
+  padding: 0 9px;
+  background: #21473e;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.visitor-map-controls button:is(:hover, :focus-visible) { background: #3b6759; }
+.visitor-map-controls button:focus-visible { outline-color: #fff0bb; }
+.visitor-map-controls button:disabled { opacity: 0.5; cursor: default; }
+
+.visitor-map-credit {
+  flex-basis: 100%;
+  color: #c1d2c8;
+  font-size: 0.71rem;
+}
+
+.visitor-map .visitor-map-credit a { color: inherit; text-decoration: underline; }
 
 .visitor-origins h4,
 .visitor-trend h4 {

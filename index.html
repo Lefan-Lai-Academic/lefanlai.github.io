@@ -15,7 +15,8 @@
     <link rel="stylesheet" href="reboot.css?v=20260825" />
     <link rel="stylesheet" href="atlas.css?v=20261128-traffic" />
     <link rel="stylesheet" href="projects.css?v=20261128-terrain" />
-    <link rel="stylesheet" href="reach.css?v=20261128-traffic-card" />
+    <link rel="stylesheet" href="assets/maplibre-6.18.0/maplibre-gl.css" />
+    <link rel="stylesheet" href="reach.css?v=20261128-traffic-zoom" />
   </head>
   <body>
     <div class="atlas-site" data-atlas-site>
@@ -567,7 +568,7 @@
             <div class="visitor-geography">
               <figure class="visitor-map">
                 <div class="visitor-map-stage">
-                  <svg viewBox="0 0 960 450" role="group" aria-label="World map showing visit counts by location" data-visitor-map></svg>
+                  <div id="visitor-world-map" class="visitor-world-map" role="region" aria-label="World map showing visit counts by location" data-visitor-map></div>
                   <aside id="visitor-origin-card" class="visitor-origin-card" aria-labelledby="visitor-origin-name" data-visitor-card hidden>
                     <button class="visitor-origin-close" type="button" aria-label="Close location details" data-visitor-card-close>×</button>
                     <h4 id="visitor-origin-name" data-visitor-card-name></h4>
@@ -581,8 +582,15 @@
                 <figcaption>
                   <span class="visitor-key"><span aria-hidden="true"></span> City estimate</span>
                   <span class="visitor-key visitor-key-country"><span aria-hidden="true"></span> Country only</span>
+                  <span class="visitor-key visitor-key-disputed"><span aria-hidden="true"></span> Disputed land border</span>
                   <span>Larger dots mean more visits</span>
+                  <div class="visitor-map-controls" role="group" aria-label="Map zoom" aria-controls="visitor-world-map" data-visitor-map-controls hidden>
+                    <button type="button" aria-label="Zoom in" data-visitor-zoom-in>+</button>
+                    <button type="button" aria-label="Zoom out" data-visitor-zoom-out>−</button>
+                    <button type="button" aria-label="Reset map view" data-visitor-zoom-reset>World</button>
+                  </div>
                   <span data-visitor-selection aria-live="polite"></span>
+                  <small class="visitor-map-credit"><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · © <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></small>
                 </figcaption>
               </figure>
 
@@ -1841,10 +1849,7 @@
 
     <script src="script.js?v=html-effects-20260730"></script>
     <script type="text/plain" data-retired-src="reboot.js?v=20260825"></script>
-    <script src="assets/d3-array-3.2.4.min.js"></script>
-    <script src="assets/d3-geo-3.1.1.min.js"></script>
-    <script src="assets/topojson-client-3.1.0.min.js"></script>
-    <script src="reach.js?v=20261128-traffic-card"></script>
+    <script src="reach.js?v=20261128-traffic-zoom"></script>
     <script src="projects.js?v=20261128-terrain-drag"></script>
     <script src="atlas.js?v=20261128-traffic"></script>
   </body>
