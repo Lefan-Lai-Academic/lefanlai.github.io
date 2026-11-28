@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="reboot.css?v=20260825" />
     <link rel="stylesheet" href="atlas.css?v=20261128-traffic" />
     <link rel="stylesheet" href="projects.css?v=20261128-terrain" />
-    <link rel="stylesheet" href="reach.css?v=20261128-traffic-cities" />
+    <link rel="stylesheet" href="reach.css?v=20261128-traffic-card" />
   </head>
   <body>
     <div class="atlas-site" data-atlas-site>
@@ -566,7 +566,18 @@
 
             <div class="visitor-geography">
               <figure class="visitor-map">
-                <svg viewBox="0 0 960 450" role="group" aria-label="World map showing visit counts by location" data-visitor-map></svg>
+                <div class="visitor-map-stage">
+                  <svg viewBox="0 0 960 450" role="group" aria-label="World map showing visit counts by location" data-visitor-map></svg>
+                  <aside id="visitor-origin-card" class="visitor-origin-card" aria-labelledby="visitor-origin-name" data-visitor-card hidden>
+                    <button class="visitor-origin-close" type="button" aria-label="Close location details" data-visitor-card-close>×</button>
+                    <h4 id="visitor-origin-name" data-visitor-card-name></h4>
+                    <p class="visitor-origin-place" data-visitor-card-place></p>
+                    <p class="visitor-origin-stats" aria-live="polite">
+                      <strong data-visitor-card-count></strong>
+                      <span data-visitor-card-share></span>
+                    </p>
+                  </aside>
+                </div>
                 <figcaption>
                   <span class="visitor-key"><span aria-hidden="true"></span> City estimate</span>
                   <span class="visitor-key visitor-key-country"><span aria-hidden="true"></span> Country only</span>
@@ -1833,7 +1844,7 @@
     <script src="assets/d3-array-3.2.4.min.js"></script>
     <script src="assets/d3-geo-3.1.1.min.js"></script>
     <script src="assets/topojson-client-3.1.0.min.js"></script>
-    <script src="reach.js?v=20261128-private-activity"></script>
+    <script src="reach.js?v=20261128-traffic-card"></script>
     <script src="projects.js?v=20261128-terrain-drag"></script>
     <script src="atlas.js?v=20261128-traffic"></script>
   </body>

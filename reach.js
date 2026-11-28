@@ -5,6 +5,8 @@
   const panel = dashboard.closest("[data-atlas-panel]");
   const endpoint = dashboard.dataset.visitorEndpoint;
   const map = dashboard.querySelector("[data-visitor-map]");
+  const mapStage = map.parentElement;
+  const card = dashboard.querySelector("[data-visitor-card]");
   const status = dashboard.querySelector("[data-visitor-status]");
   const origins = dashboard.querySelector("[data-visitor-origins]");
   const empty = dashboard.querySelector("[data-visitor-empty]");
@@ -19,6 +21,7 @@
   const dateError = dateForm.querySelector("[data-visitor-date-error]");
   const history = dashboard.querySelector("[data-visitor-history]");
   const formatNumber = new Intl.NumberFormat("en");
+  const formatShare = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
   const formatDate = new Intl.DateTimeFormat("en-NZ", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
   const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
   const svgNamespace = "http://www.w3.org/2000/svg";
@@ -173,23 +176,72 @@
   }
 
   function visitLabel(code, visits) {
-    return countryNames.of(code) + " · " + formatNumber.format(visits) + (visits === 1 ? " visit" : " visits");
+    return countryNames.of(code) + " · " + visitCountLabel(visits);
+  }
+
+  function visitCountLabel(visits) {
+    return formatNumber.format(visits) + (visits === 1 ? " visit" : " visits");
+  }
+
+  function positionCard() {
+    if (card.hidden) return;
+    const stage = mapStage.getBoundingClientRect();
+    if (!stage.width || !stage.height) return;
+    const dot = selectedOrigin.dot.getBoundingClientRect();
+    const x = dot.left + dot.width / 2 - stage.left;
+    const y = dot.top + dot.height / 2 - stage.top;
+    const padding = 8;
+    const gap = 10;
+    const leftEdge = x - dot.width / 2 - gap;
+    const right = x + dot.width / 2 + gap;
+    const space = Math.max(leftEdge, stage.width - right) - padding;
+    card.style.maxWidth = Math.max(120, Math.floor(space)) + "px";
+    const width = card.offsetWidth;
+    const height = card.offsetHeight;
+    const left = leftEdge - width;
+    const maxLeft = stage.width - width - padding;
+    let cardLeft = right <= maxLeft ? right : left;
+    let cardTop = y - height / 2;
+    if (cardLeft < padding) {
+      cardLeft = x - width / 2;
+      const above = y - dot.height / 2 - gap - height;
+      cardTop = above >= padding ? above : y + dot.height / 2 + gap;
+    }
+    card.style.left = Math.max(padding, Math.min(maxLeft, cardLeft)) + "px";
+    card.style.top = Math.max(padding, Math.min(stage.height - height - padding, cardTop)) + "px";
+  }
+
+  function showSelectedCard() {
+    card.hidden = !selectedOrigin?.dot;
+    if (card.hidden) return;
+    const { name, place, visits } = selectedOrigin;
+    const share = visits / periodVisits;
+    card.querySelector("[data-visitor-card-name]").textContent = name;
+    card.querySelector("[data-visitor-card-place]").textContent = place;
+    card.querySelector("[data-visitor-card-count]").textContent = visitCountLabel(visits);
+    card.querySelector("[data-visitor-card-share]").textContent = periodVisits > 0
+      ? (share < 0.001 ? "<0.1%" : formatShare.format(share)) + " of visits"
+      : "";
+    positionCard();
   }
 
   function setSelection(origin = null) {
     selectedOrigin = origin?.key === selectedOrigin?.key ? null : origin;
-    selection.textContent = selectedOrigin?.label || "";
+    selection.textContent = selectedOrigin?.allCities ? selectedOrigin.label : "";
     const selectedCountry = selectedOrigin?.code;
     paths.forEach((path, iso) => path.toggleAttribute("data-selected", iso === selectedCountry));
     markers?.querySelectorAll("[data-visitor-marker]").forEach((marker) => {
+      const expanded = marker.dataset.visitorMarker === selectedOrigin?.key;
       const active = selectedOrigin?.allCities
         ? marker.dataset.country === selectedCountry
-        : marker.dataset.visitorMarker === selectedOrigin?.key;
+        : expanded;
       marker.setAttribute("aria-pressed", String(active));
+      marker.setAttribute("aria-expanded", String(expanded));
     });
     origins.querySelectorAll("button").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.country === selectedCountry));
     });
+    showSelectedCard();
   }
 
   function selectCountry(code) {
@@ -232,10 +284,9 @@
       const label = cityPoint
         ? city + ", " + areaLabel + visitLabel(code, visits)
         : visitLabel(code, visits) + " (country only)";
-      const origin = { code, key, label };
       // Grow marker area with traffic while keeping busy locations from covering the map.
-      const relativeArea = visits / (1 + (visits - 1) / 24);
-      const dotRadius = 6 * Math.sqrt(relativeArea);
+      const relativeArea = visits / (1 + (visits - 1) / 16);
+      const dotRadius = 4 * Math.sqrt(relativeArea);
       const hitRadius = Math.max(19, dotRadius + 5);
       const point = markerPosition(anchor, hitRadius, placed);
       placed.push({ point, radius: hitRadius });
@@ -252,6 +303,8 @@
         role: "button",
         "aria-label": label,
         "aria-pressed": String(Boolean(selectedOrigin?.key === key || (selectedOrigin?.allCities && selectedOrigin.code === code))),
+        "aria-controls": card.id,
+        "aria-expanded": String(selectedOrigin?.key === key),
         "data-visitor-marker": key,
         "data-country": code,
         "data-visit-count": visits,
@@ -259,11 +312,18 @@
       marker.toggleAttribute("data-country-only", !cityPoint);
       const tooltip = svg("title", {});
       tooltip.textContent = label;
+      const dot = svg("circle", { class: "visitor-marker-dot", r: dotRadius });
+      const country = countryNames.of(code);
+      const origin = {
+        code, key, visits, dot,
+        name: cityPoint ? city : country,
+        place: cityPoint ? country : "Country estimate",
+      };
       marker.append(
         tooltip,
         svg("circle", { class: "visitor-marker-hit", r: hitRadius }),
-        svg("circle", { class: "visitor-marker-halo", r: dotRadius + 4 }),
-        svg("circle", { class: "visitor-marker-dot", r: dotRadius }),
+        svg("circle", { class: "visitor-marker-halo", r: dotRadius + 2.5 }),
+        dot,
       );
       marker.addEventListener("click", () => setSelection(origin));
       marker.addEventListener("keydown", (event) => {
@@ -520,5 +580,22 @@
     if (!message) selectRange({ from, to });
   });
   new MutationObserver(refresh).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  new ResizeObserver(positionCard).observe(mapStage);
+  function closeCard() {
+    const trigger = selectedOrigin?.dot?.parentElement;
+    setSelection();
+    trigger?.focus();
+  }
+  card.querySelector("[data-visitor-card-close]").addEventListener("click", closeCard);
+  dashboard.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !card.hidden) {
+      event.preventDefault();
+      closeCard();
+    }
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (card.hidden || !(event.target instanceof Element)) return;
+    if (!card.contains(event.target) && !event.target.closest("[data-visitor-marker]")) setSelection();
+  });
   refresh();
 })();

@@ -144,7 +144,73 @@
   color: #f5f7ed;
 }
 
+.visitor-map-stage { position: relative; }
+
 .visitor-map svg { display: block; width: 100%; height: auto; }
+
+.visitor-origin-card {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  width: min(180px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  padding: 9px 11px 10px;
+  border: 1px solid #d0d9cf;
+  border-radius: 8px;
+  background: #f8f8ee;
+  color: var(--visitor-ink);
+  box-shadow: 0 4px 16px #0e2a2266;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+.visitor-origin-card h4 {
+  margin: 0;
+  padding-inline-end: 24px;
+  font-family: var(--atlas-display-font);
+  font-size: 1.13rem;
+  line-height: 1.1;
+  font-weight: 500;
+}
+
+.visitor-origin-place {
+  margin: 3px 0 7px;
+  color: var(--visitor-muted);
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.visitor-origin-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+  margin: 0;
+  padding-top: 5px;
+  border-top: 1px solid #dce5db;
+  color: var(--visitor-green);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.visitor-origin-close {
+  position: absolute;
+  inset: 3px 3px auto auto;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  background: transparent;
+  color: var(--visitor-ink);
+  font: 1.17rem/1 var(--atlas-body-font);
+  cursor: pointer;
+}
+
+.visitor-origin-close:hover { background: #e4ebe2; }
 
 .visitor-map .visitor-gridline {
   fill: none;
@@ -190,7 +256,7 @@
 
 .visitor-marker-halo {
   fill: var(--visitor-dot-color);
-  opacity: 0.14;
+  opacity: 0.12;
   pointer-events: none;
 }
 
