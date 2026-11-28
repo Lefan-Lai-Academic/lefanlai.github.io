@@ -40,33 +40,124 @@
   let summaryUnavailable = false;
   let mapUnavailable = false;
 
-  async function recordVisit() {
-    if (!["www.lefanlai.com", "lefanlai.com"].includes(location.hostname)) return;
-    if (navigator.globalPrivacyControl || navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
-
-    try {
-      const key = "lefan-visit-session";
-      const now = Date.now();
-      let previous;
-      try { previous = JSON.parse(sessionStorage.getItem(key) || "null"); } catch {}
-      const sessionId = previous?.id && now - previous.seen < 30 * 60 * 1000
-        ? previous.id
-        : crypto.randomUUID();
-      try { sessionStorage.setItem(key, JSON.stringify({ id: sessionId, seen: now })); } catch {}
-      await fetch(endpoint + "/collect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId }),
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        keepalive: true,
-      });
-    } catch {
-      // Missing analytics must never interrupt normal navigation.
-    }
+  function trafficAttribution() {
+    const params = new URLSearchParams(location.search);
+    const label = (value) => {
+      const normalized = (value || "").trim().toLowerCase();
+      return /^[a-z0-9][a-z0-9._-]{0,63}$/.test(normalized) ? normalized : "";
+    };
+    let host = "";
+    try { host = new URL(document.referrer).hostname; } catch {}
+    const knownSources = [
+      [/^(.+\.)?google\.[a-z.]+$/, "google"],
+      [/^(.+\.)?linkedin\.com$/, "linkedin"],
+      [/^(.+\.)?github\.(com|io)$/, "github"],
+      [/^(.+\.)?bing\.com$/, "bing"],
+      [/^(.+\.)?auckland\.ac\.nz$/, "university"],
+    ];
+    const external = host && !["www.lefanlai.com", "lefanlai.com"].includes(host);
+    return {
+      source: label(params.get("utm_source")) || (external
+        ? knownSources.find(([pattern]) => pattern.test(host))?.[1] || "other-site"
+        : "direct-or-unknown"),
+      campaign: label(params.get("utm_campaign")),
+    };
   }
 
-  const recording = recordVisit();
+  async function startTracking() {
+    if (!["www.lefanlai.com", "lefanlai.com"].includes(location.hostname)) return;
+    if (navigator.globalPrivacyControl || navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
+    const preference = "lefan-analytics";
+    try {
+      const setting = new URLSearchParams(location.search).get("analytics");
+      if (setting === "off" || setting === "on") localStorage.setItem(preference, setting);
+      if (localStorage.getItem(preference) === "off" || setting === "off") return;
+    } catch {}
+
+    if (document.readyState === "loading") {
+      await new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
+    }
+
+    const site = dashboard.closest("[data-atlas-site]");
+    if (!site) return;
+    const panels = [...site.querySelectorAll("[data-atlas-panel]")];
+    const key = "lefan-visit-session";
+    const attribution = trafficAttribution();
+    const device = matchMedia("(pointer: coarse)").matches
+      ? (matchMedia("(max-width: 767px)").matches ? "mobile" : "tablet")
+      : "desktop";
+    let session;
+    let section = "";
+    try { session = JSON.parse(sessionStorage.getItem(key) || "null"); } catch {}
+
+    const paperLinks = new Map();
+    const linkKey = (link) => link.origin + link.pathname;
+    site.querySelectorAll("[data-paper-key] a[data-visit-action]").forEach((link) => {
+      paperLinks.set(linkKey(link), {
+        kind: "paper", target: link.closest("[data-paper-key]").dataset.paperKey, action: link.dataset.visitAction,
+      });
+    });
+
+    async function send(event) {
+      try {
+        const now = Date.now();
+        if (!session?.id || now - session.seen >= 30 * 60 * 1000) {
+          session = { id: crypto.randomUUID(), ...attribution };
+          delete event.previous;
+        }
+        session.seen = now;
+        session.source ||= attribution.source;
+        session.campaign ??= attribution.campaign;
+        try { sessionStorage.setItem(key, JSON.stringify(session)); } catch {}
+        await fetch(endpoint + "/collect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: session.id,
+            event: { ...event, id: crypto.randomUUID(), device, source: session.source, campaign: session.campaign },
+          }),
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          keepalive: true,
+        });
+      } catch {
+        // Missing analytics must never interrupt normal navigation.
+      }
+    }
+
+    function trackSection() {
+      const current = panels.find((entry) => !entry.hidden)?.dataset.atlasPanel;
+      if (!current || current === section) return;
+      const previous = section;
+      section = current;
+      return send({ kind: "view", section, previous });
+    }
+
+    const observer = new MutationObserver(trackSection);
+    panels.forEach((entry) => observer.observe(entry, { attributes: true, attributeFilter: ["hidden"] }));
+
+    function trackAction(event) {
+      const element = event.target instanceof Element
+        ? event.target.closest("a[href], button[data-project-open]")
+        : null;
+      const current = element?.closest("[data-atlas-panel]");
+      if (!event.isTrusted || !element || !current || current.hidden) return;
+
+      const { projectOpen, visitProject, visitAction, letterLink } = element.dataset;
+      const activity = projectOpen ? { kind: "project", target: projectOpen, action: "expand" }
+        : visitProject ? { kind: "project", target: visitProject, action: visitAction }
+        : letterLink ? { kind: "contact", target: letterLink, action: "click" }
+        : paperLinks.get(linkKey(element));
+      if (activity) void send({ ...activity, section: current.dataset.atlasPanel });
+    }
+    site.addEventListener("click", trackAction, { capture: true });
+    site.addEventListener("auxclick", (event) => {
+      if (event.button === 1) trackAction(event);
+    }, { capture: true });
+    await trackSection();
+  }
+
+  const recording = startTracking();
 
   function showStatus() {
     status.hidden = !summaryUnavailable && !mapUnavailable;

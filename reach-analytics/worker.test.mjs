@@ -92,3 +92,38 @@ test("handles untrusted origins, invalid sessions, opt-outs and unknown country 
     assert.deepEqual(result.origins, []);
   } finally { sqlite.close(); }
 });
+
+test("records private activity once and keeps the public response aggregate", async () => {
+  const { env, sqlite } = environment();
+  try {
+    const data = {
+      id: "33333333-3333-4333-a333-333333333333",
+      kind: "view", section: "work", previous: "index",
+      source: "conference-qr", campaign: "chi-poster", device: "mobile",
+    };
+    const send = (event, headers) => worker.fetch(new Request("https://reach.example/collect", {
+      method: "POST",
+      headers: { Origin: "https://www.lefanlai.com", ...headers },
+      body: JSON.stringify({ sessionId: "session-activity", event }),
+    }), env);
+    assert.equal((await send(data)).status, 204);
+    assert.equal((await send(data)).status, 204);
+    const click = { ...data, id: "44444444-4444-4444-a444-444444444444",
+      kind: "paper", previous: undefined, target: "chi-search-2026", action: "pdf" };
+    assert.equal((await send(click)).status, 204);
+    assert.equal((await send({ ...click, action: "https://external.example" })).status, 400);
+    assert.equal((await send({ ...click, id: "55555555-5555-4555-a555-555555555555" }, { "Sec-GPC": "1" })).status, 204);
+    assert.deepEqual(
+      sqlite.prepare("SELECT kind, section, previous_section, target, action, source, campaign, device FROM site_events ORDER BY event_id").all().map((row) => ({ ...row })),
+      [
+        { kind: "view", section: "work", previous_section: "index", target: "", action: "", source: "conference-qr", campaign: "chi-poster", device: "mobile" },
+        { kind: "paper", section: "work", previous_section: "", target: "chi-search-2026", action: "pdf", source: "conference-qr", campaign: "chi-poster", device: "mobile" },
+      ],
+    );
+    const response = await worker.fetch(new Request("https://reach.example/summary"), env);
+    const result = await response.json();
+    assert.equal(result.summary.allTimeVisits, 1);
+    assert.deepEqual(Object.keys(result).sort(), ["countries", "daily", "origins", "range", "summary"]);
+    assert.equal((await worker.fetch(new Request("https://reach.example/events"), env)).status, 404);
+  } finally { sqlite.close(); }
+});

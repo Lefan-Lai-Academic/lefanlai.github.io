@@ -5,6 +5,35 @@ const DEFAULT_ORIGINS = [
   "https://lefanlai.com",
   "http://localhost:5173",
 ];
+const SECTIONS = new Set(["index", "human", "ai", "space", "news", "work", "projects", "about", "contact", "traffic"]);
+const DEVICES = new Set(["mobile", "tablet", "desktop"]);
+const PAPER_ACTIONS = new Set(["pdf", "publication", "code"]);
+const PROJECT_ACTIONS = new Set(["expand", "partner", "story", "funding"]);
+const CONTACT_TARGETS = new Set(["email", "scholar", "linkedin", "github"]);
+
+function isLabel(value) {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(value);
+}
+
+function isActivity(event) {
+  if (!event || typeof event.id !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(event.id)
+    || !SECTIONS.has(event.section) || !DEVICES.has(event.device) || !isLabel(event.source)
+    || (event.campaign !== "" && !isLabel(event.campaign))) return false;
+
+  switch (event.kind) {
+    case "view":
+      return (event.previous === "" || event.previous === undefined || SECTIONS.has(event.previous))
+        && event.previous !== event.section && event.target === undefined && event.action === undefined;
+    case "paper":
+      return isLabel(event.target) && PAPER_ACTIONS.has(event.action);
+    case "project":
+      return event.section === "projects" && isLabel(event.target) && PROJECT_ACTIONS.has(event.action);
+    case "contact":
+      return event.section === "contact" && CONTACT_TARGETS.has(event.target) && event.action === "click";
+    default:
+      return false;
+  }
+}
 
 function isSiteOrigin(request, env) {
   const origins = (env.ALLOWED_ORIGINS || DEFAULT_ORIGINS.join(",")).split(",").map((origin) => origin.trim());
@@ -46,14 +75,15 @@ async function collectVisit(request, env) {
     return json(request, env, { error: "Payload too large" }, 413);
   }
 
-  let sessionId;
+  let payload;
   try {
     const body = await request.text();
     if (body.length > 512) return json(request, env, { error: "Payload too large" }, 413);
-    sessionId = JSON.parse(body)?.sessionId;
+    payload = JSON.parse(body);
   } catch {
     return json(request, env, { error: "Invalid JSON" }, 400);
   }
+  const { sessionId, event } = payload || {};
   if (typeof sessionId !== "string" || !/^[a-zA-Z0-9-]{8,80}$/.test(sessionId)) {
     return json(request, env, { error: "Invalid session" }, 400);
   }
@@ -62,6 +92,7 @@ async function collectVisit(request, env) {
   if (request.headers.get("Sec-GPC") === "1" || request.headers.get("DNT") === "1" || request.cf?.botManagement?.verifiedBot) {
     return new Response(null, { status: 204, headers });
   }
+  if (event !== undefined && !isActivity(event)) return json(request, env, { error: "Invalid activity" }, 400);
 
   const geo = request.cf || {};
   const code = geo.country?.toUpperCase() || "";
@@ -71,10 +102,23 @@ async function collectVisit(request, env) {
   const city = country && latitude !== null && longitude !== null ? String(geo.city || "").trim().slice(0, 96) : "";
   const region = city ? String(geo.region || "").trim().slice(0, 96) : "";
   const now = Math.floor(Date.now() / 1000);
-  await env.DB.prepare(`
+  const visit = env.DB.prepare(`
     INSERT OR IGNORE INTO visits (visited_at, visit_bucket, session_id, path, country_code, city, region, latitude, longitude)
     VALUES (?, ?, ?, 'index', ?, ?, ?, ?, ?)
-  `).bind(now, Math.floor(now / 3600), sessionId, country, city, region, city ? latitude : null, city ? longitude : null).run();
+  `).bind(now, Math.floor(now / 3600), sessionId, country, city, region, city ? latitude : null, city ? longitude : null);
+
+  if (event) {
+    // Activity is only accessible through the authenticated database console.
+    const activity = env.DB.prepare(`
+      INSERT OR IGNORE INTO site_events (
+        event_id, session_id, recorded_at, kind, section, previous_section, target, action, source, campaign, device
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(event.id, sessionId, now, event.kind, event.section, event.kind === "view" ? event.previous || "" : "",
+      event.target || "", event.action || "", event.source, event.campaign, event.device);
+    await env.DB.batch([visit, activity]);
+  } else {
+    await visit.run();
+  }
 
   return new Response(null, { status: 204, headers });
 }

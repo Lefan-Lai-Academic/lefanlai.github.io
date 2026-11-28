@@ -17,3 +17,19 @@ CREATE TABLE IF NOT EXISTS visits (
 
 CREATE INDEX IF NOT EXISTS visits_time_index ON visits(visited_at DESC);
 CREATE INDEX IF NOT EXISTS visits_location_index ON visits(country_code, city, visited_at DESC);
+
+CREATE TABLE IF NOT EXISTS site_events (
+  event_id TEXT PRIMARY KEY NOT NULL,
+  session_id TEXT NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  section TEXT NOT NULL,
+  previous_section TEXT NOT NULL DEFAULT '',
+  target TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL,
+  campaign TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS site_events_time_index ON site_events(recorded_at);
