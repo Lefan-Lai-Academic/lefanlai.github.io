@@ -3853,16 +3853,17 @@ html body > .atlas-site[data-atlas-site] {
   }
 
   .index-actions {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(12px, 4vw, 24px);
     margin-top: 28px;
     border-top: 0;
   }
 
   .index-actions > .text-link {
     display: grid;
-    grid-template-columns: 2rem minmax(0, 1fr) 1.25rem;
+    grid-template-columns: 1.25rem minmax(0, 1fr) 1rem;
     align-items: center;
-    gap: 0.625rem;
+    gap: clamp(0.25rem, 1.5vw, 0.625rem);
     min-height: 44px;
     border-top: 1px solid var(--atlas-line);
     padding: 10px 0;
@@ -3870,6 +3871,11 @@ html body > .atlas-site[data-atlas-site] {
 
   .index-actions .action-number {
     font-variant-numeric: tabular-nums;
+  }
+
+  .index-actions .action-label {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .index-actions .action-arrow {
