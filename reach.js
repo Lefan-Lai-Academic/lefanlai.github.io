@@ -16,6 +16,9 @@
   const empty = dashboard.querySelector("[data-visitor-empty]");
   const unmapped = dashboard.querySelector("[data-visitor-unmapped]");
   const trend = dashboard.querySelector("[data-visitor-trend]");
+  const bars = trend.querySelector("[data-visitor-bars]");
+  const chartScroll = bars.parentElement;
+  const dayTooltip = trend.querySelector("[data-visitor-day-tooltip]");
   const controls = [...dashboard.querySelectorAll("[data-visitor-range]")];
   const custom = dashboard.querySelector("[data-visitor-custom]");
   const dateForm = dashboard.querySelector("[data-visitor-date-form]");
@@ -254,8 +257,12 @@
       marker.setAttribute("aria-pressed", String(active));
       marker.setAttribute("aria-expanded", String(expanded));
     });
-    origins.querySelectorAll("button").forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.country === selectedCountry));
+    origins.querySelectorAll("button[data-country]").forEach((button) => {
+      const matches = button.dataset.country === selectedCountry;
+      const expanded = matches && selectedOrigin.allCities === true;
+      button.toggleAttribute("data-location-selected", matches);
+      button.setAttribute("aria-expanded", String(expanded));
+      button.nextElementSibling.hidden = !expanded;
     });
     showSelectedCard();
   }
@@ -426,33 +433,65 @@
       const button = document.createElement("button");
       const name = document.createElement("span");
       const count = document.createElement("strong");
+      const cities = document.createElement("ul");
       button.type = "button";
       button.dataset.country = code;
-      button.setAttribute("aria-pressed", "false");
+      cities.id = "visitor-cities-" + code.toLowerCase();
+      cities.className = "visitor-origin-cities";
+      cities.hidden = true;
+      button.setAttribute("aria-controls", cities.id);
+      button.setAttribute("aria-expanded", "false");
+      name.className = "visitor-country-label";
       name.textContent = countryNames.of(code);
       count.textContent = formatNumber.format(visits);
       button.append(name, count);
       button.addEventListener("click", () => selectCountry(code));
-      row.append(button);
+      visitOrigins.filter((location) => location.code === code)
+        .sort((left, right) => right.visits - left.visits || (left.city || "").localeCompare(right.city || ""))
+        .forEach((location) => {
+          const city = document.createElement("li");
+          const cityName = document.createElement("span");
+          const cityCount = document.createElement("strong");
+          cityName.textContent = location.city || "Country only";
+          cityCount.textContent = formatNumber.format(location.visits);
+          city.append(cityName, cityCount);
+          cities.append(city);
+        });
+      row.append(button, cities);
       fragment.append(row);
     });
     origins.replaceChildren(fragment);
     empty.hidden = rows.length > 0;
   }
 
+  function showDayTooltip(bar) {
+    const chart = chartScroll.getBoundingClientRect();
+    const column = bar.getBoundingClientRect();
+    const center = column.left + column.width / 2 - chart.left;
+    dayTooltip.hidden = center < 0 || center > chart.width;
+    if (dayTooltip.hidden) return;
+    dayTooltip.textContent = bar.getAttribute("aria-label");
+    const width = dayTooltip.offsetWidth;
+    dayTooltip.style.left = Math.max(4, Math.min(chart.width - width - 4, center - width / 2)) + "px";
+  }
+
+  function showFocusedDay() {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLButtonElement && bars.contains(focused)) showDayTooltip(focused);
+    else dayTooltip.hidden = true;
+  }
+
   function renderTrend(days) {
-    const bars = trend.querySelector("[data-visitor-bars]");
-    const scroll = bars.parentElement;
     const scrollable = days.length > 60;
-    scroll.tabIndex = scrollable ? 0 : -1;
-    scroll.scrollLeft = 0;
+    dayTooltip.hidden = true;
+    chartScroll.scrollLeft = 0;
     bars.style.setProperty("--visitor-chart-width", scrollable ? (days.length * 10) + "px" : "0px");
     const highest = Math.max(1, ...days.map((day) => day.visits));
-    bars.replaceChildren(...days.map(({ date, visits }) => {
-      const bar = document.createElement("span");
-      const label = formatDate.format(new Date(date + "T00:00:00Z")) + " · " + formatNumber.format(visits) + (visits === 1 ? " visit" : " visits");
-      bar.role = "listitem";
-      bar.title = label;
+    bars.replaceChildren(...days.map(({ date, visits }, index) => {
+      const bar = document.createElement("button");
+      const label = formatDate.format(new Date(date + "T00:00:00Z")) + " · " + visitCountLabel(visits);
+      bar.type = "button";
+      bar.tabIndex = index === 0 ? 0 : -1;
       bar.setAttribute("aria-label", label);
       bar.style.setProperty("--visitor-bar-height", (visits / highest * 100).toFixed(1) + "%");
       bar.toggleAttribute("data-empty", visits === 0);
@@ -591,6 +630,39 @@
   });
   new MutationObserver(refresh).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   new ResizeObserver(positionCard).observe(mapStage);
+  bars.addEventListener("pointerover", (event) => {
+    if (event.target instanceof HTMLButtonElement) showDayTooltip(event.target);
+  });
+  bars.addEventListener("pointerleave", showFocusedDay);
+  bars.addEventListener("focusin", (event) => {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    bars.querySelector('[tabindex="0"]')?.setAttribute("tabindex", "-1");
+    event.target.tabIndex = 0;
+    showDayTooltip(event.target);
+  });
+  bars.addEventListener("focusout", (event) => {
+    if (!bars.contains(event.relatedTarget)) dayTooltip.hidden = true;
+  });
+  bars.addEventListener("click", (event) => {
+    if (event.target instanceof HTMLButtonElement) showDayTooltip(event.target);
+  });
+  bars.addEventListener("keydown", (event) => {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    if (event.key === "Escape") {
+      dayTooltip.hidden = true;
+      return;
+    }
+    const following = {
+      ArrowLeft: event.target.previousElementSibling,
+      ArrowRight: event.target.nextElementSibling,
+      Home: bars.firstElementChild,
+      End: bars.lastElementChild,
+    };
+    if (!Object.hasOwn(following, event.key)) return;
+    event.preventDefault();
+    following[event.key]?.focus();
+  });
+  chartScroll.addEventListener("scroll", showFocusedDay, { passive: true });
   zoomIn.addEventListener("click", () => changeZoom(1));
   zoomOut.addEventListener("click", () => changeZoom(-1));
   function closeCard() {
