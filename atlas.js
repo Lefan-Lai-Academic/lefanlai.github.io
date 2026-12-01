@@ -369,13 +369,10 @@ function updateNewsFilters() {
   newsItems.forEach((item) => {
     item.querySelector(".news-latest-label")?.remove();
     item.querySelector(".news-year-mark")?.remove();
+    const { newsCategory, newsStatus } = item.dataset;
     const visible = activeNewsCategory === "all"
-      ? item.dataset.newsCategory !== "review"
-      : activeNewsCategory === "social"
-        ? item.dataset.newsCategory === "social"
-        : activeNewsCategory === "review"
-          ? item.dataset.newsCategory === "review"
-          : item.dataset.newsCategory === "paper" && item.dataset.newsStatus === activeNewsStatus;
+      ? newsCategory !== "review" && newsStatus !== "submitted"
+      : newsCategory === activeNewsCategory && (!filteringPapers || newsStatus === activeNewsStatus);
     item.hidden = !visible;
     item.classList.toggle("is-hidden", !visible);
     item.classList.remove("is-first-visible", "is-news-left", "is-news-right");
@@ -979,6 +976,10 @@ contactLetterLinks.find((link) => link.dataset.letterLink === "email")?.addEvent
 
 function activateAtlasPanel(id, options = {}) {
   const activeId = atlasPanelId(id);
+  if (activeId !== "news" && activeNewsStatus === "submitted") {
+    activeNewsStatus = "accepted";
+    updateNewsFilters();
+  }
   if (activeId === "projects") window.atlasProjects?.showOverview();
   if (options.updateHash === false && (atlasAliases[id] || "index") !== activeId) {
     history.replaceState(null, "", `#${activeId}`);

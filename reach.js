@@ -356,30 +356,15 @@
   }
 
   function greenBasemap(_previous, style) {
-    // Apply the display filter to both solid and dashed boundaries near East Asia.
-    const eastAsia = {
-      type: "Polygon",
-      coordinates: [[[72, 17], [137, 17], [137, 55], [72, 55], [72, 17]]],
-    };
-    const outsideEastAsia = ["!", ["within", eastAsia]];
-    const regionalOpacity = (opacity) => ["interpolate", ["linear"], ["zoom"], 2.5, 0, 4.5, opacity];
     const palette = {
       background: { "background-color": "#52786c" },
       water: { "fill-color": "#1b3932" },
-      boundary_2: { "line-color": "#1b3932", "line-opacity": regionalOpacity(0.42) },
-      boundary_disputed: { "line-color": "#d8deae", "line-opacity": regionalOpacity(1) },
     };
     return {
       ...style,
       layers: style.layers
-        .filter((layer) => Object.hasOwn(palette, layer.id))
-        .map((layer) => {
-          const styled = { ...layer, paint: { ...layer.paint, ...palette[layer.id] } };
-          if (layer["source-layer"] === "boundary") {
-            styled.filter = ["all", layer.filter, outsideEastAsia];
-          }
-          return styled;
-        }),
+        .filter(({ id, type }) => (id === "background" && type === "background") || (id === "water" && type === "fill"))
+        .map((layer) => ({ ...layer, paint: { ...layer.paint, ...palette[layer.id] } })),
     };
   }
 
