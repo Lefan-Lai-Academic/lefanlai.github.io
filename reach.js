@@ -12,6 +12,7 @@
   const card = dashboard.querySelector("[data-visitor-card]");
   const status = dashboard.querySelector("[data-visitor-status]");
   const origins = dashboard.querySelector("[data-visitor-origins]");
+  const countryOnlyKey = dashboard.querySelector("[data-visitor-country-key]");
   const empty = dashboard.querySelector("[data-visitor-empty]");
   const unmapped = dashboard.querySelector("[data-visitor-unmapped]");
   const trend = dashboard.querySelector("[data-visitor-trend]");
@@ -313,6 +314,7 @@
       mapMarkers.push(new Marker({ element: marker }).setLngLat(coordinates).addTo(worldMap));
       displayed += visits;
     }
+    countryOnlyKey.hidden = !mapMarkers.some((pin) => pin.getElement().hasAttribute("data-country-only"));
     const missing = Math.max(0, periodVisits - displayed);
     unmapped.hidden = missing === 0;
     unmapped.textContent = missing === 1 ? " One visit has no estimated location."
