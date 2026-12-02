@@ -37,6 +37,7 @@
   const worldPadding = 12;
   const worldWidthAtZoomZero = 512;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const stackedOrigins = matchMedia("(max-width: 720px)");
 
   let worldMap;
   let Marker;
@@ -48,7 +49,9 @@
   let mapTask;
   let rangeQuery = "range=30d";
   let displayedDates;
+  let expandedCountry = null;
   let selectedOrigin = null;
+  let selectedPin;
   let request;
   let lastLoaded = 0;
   let summaryUnavailable = false;
@@ -188,11 +191,19 @@
     return formatNumber.format(visits) + (visits === 1 ? " visit" : " visits");
   }
 
+  function locationKey({ code, city, area }) {
+    return JSON.stringify([code, city || "", area || ""]);
+  }
+
   function positionCard() {
     if (card.hidden) return;
+    if (!selectedPin || card.hasAttribute("data-inline")) {
+      card.removeAttribute("style");
+      return;
+    }
     const stage = mapStage.getBoundingClientRect();
     if (!stage.width || !stage.height) return;
-    const dot = selectedOrigin.dot.getBoundingClientRect();
+    const dot = selectedPin.getElement().firstElementChild.getBoundingClientRect();
     const x = dot.left + dot.width / 2 - stage.left;
     const y = dot.top + dot.height / 2 - stage.top;
     const inView = x >= 0 && x <= stage.width && y >= 0 && y <= stage.height;
@@ -234,12 +245,23 @@
   }
 
   function showSelectedCard() {
-    card.hidden = !selectedOrigin?.dot;
+    const trigger = selectedOrigin?.trigger;
+    const inlineRow = stackedOrigins.matches && trigger && origins.contains(trigger) && !trigger.closest("li[hidden]")
+      ? trigger.closest("li")
+      : null;
+    const host = inlineRow || mapStage;
+    card.toggleAttribute("data-inline", Boolean(inlineRow));
+    if (card.parentElement !== host) {
+      host.insertBefore(card, inlineRow?.querySelector(":scope > .visitor-origin-cities") || null);
+    }
+    card.hidden = !selectedOrigin;
     if (card.hidden) return;
     const { name, place, visits } = selectedOrigin;
     const share = visits / periodVisits;
     card.querySelector("[data-visitor-card-name]").textContent = name;
-    card.querySelector("[data-visitor-card-place]").textContent = place;
+    const subtitle = card.querySelector("[data-visitor-card-place]");
+    subtitle.textContent = place || "";
+    subtitle.hidden = !place;
     card.querySelector("[data-visitor-card-count]").textContent = visitCountLabel(visits);
     card.querySelector("[data-visitor-card-share]").textContent = periodVisits > 0
       ? (share < 0.001 ? "<0.1%" : formatShare.format(share)) + " of visits"
@@ -248,35 +270,67 @@
   }
 
   function setSelection(origin = null) {
-    selectedOrigin = origin?.key === selectedOrigin?.key ? null : origin;
-    const selectedCountry = selectedOrigin?.code;
+    selectedOrigin = origin;
+    updateSelection();
+  }
+
+  function updateSelection() {
+    selectedPin = mapMarkers.find((pin) => {
+      const marker = pin.getElement();
+      return selectedOrigin?.allCities
+        ? marker.dataset.country === selectedOrigin.code
+        : marker.dataset.visitorMarker === selectedOrigin?.key;
+    });
     mapMarkers.forEach((pin) => {
       const marker = pin.getElement();
       const expanded = marker.dataset.visitorMarker === selectedOrigin?.key;
       const active = selectedOrigin?.allCities
-        ? marker.dataset.country === selectedCountry
+        ? marker.dataset.country === selectedOrigin.code
         : expanded;
       marker.setAttribute("aria-pressed", String(active));
       marker.setAttribute("aria-expanded", String(expanded));
     });
     origins.querySelectorAll("button[data-country]").forEach((button) => {
-      const matches = button.dataset.country === selectedCountry;
-      const expanded = matches && selectedOrigin.allCities === true;
-      button.toggleAttribute("data-location-selected", matches);
+      const expanded = button.dataset.country === expandedCountry;
       button.setAttribute("aria-expanded", String(expanded));
-      button.nextElementSibling.hidden = !expanded;
+      button.parentElement.querySelector(".visitor-origin-cities").hidden = !expanded;
+    });
+    origins.querySelectorAll("button[data-visitor-location]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.visitorLocation === selectedOrigin?.key));
     });
     showSelectedCard();
   }
 
-  function selectCountry(code) {
-    const visits = countryVisits.get(code);
-    if (!visits) return;
-    setSelection({ code, key: "country:" + code, allCities: true });
-    const pin = mapMarkers.find((entry) => entry.getElement().dataset.country === code);
-    if (selectedOrigin && pin && worldMap.getZoom() > 2) {
-      worldMap.easeTo({ center: pin.getLngLat(), duration: reducedMotion.matches ? 0 : 300 });
+  function revealSelectedPin() {
+    if (!selectedPin) return;
+    const stage = mapStage.getBoundingClientRect();
+    const dot = selectedPin.getElement().firstElementChild.getBoundingClientRect();
+    const x = dot.left + dot.width / 2;
+    const y = dot.top + dot.height / 2;
+    if (x < stage.left || x > stage.right || y < stage.top || y > stage.bottom) {
+      worldMap.easeTo({ center: selectedPin.getLngLat(), duration: reducedMotion.matches ? 0 : 300 });
     }
+  }
+
+  function selectCountry(code, trigger) {
+    expandedCountry = expandedCountry === code ? null : code;
+    setSelection(expandedCountry ? {
+      code, trigger, name: countryNames.of(code), visits: countryVisits.get(code), allCities: true,
+    } : null);
+    revealSelectedPin();
+  }
+
+  function selectLocation(location, trigger) {
+    const { code, city, area, visits } = location;
+    const key = locationKey(location);
+    const country = countryNames.of(code);
+    expandedCountry = code;
+    setSelection(key === selectedOrigin?.key ? null : {
+      code, key, trigger, visits,
+      name: city || country,
+      place: city ? (area && area !== city ? area + ", " + country : country) : "Country estimate",
+    });
+    if (origins.contains(trigger)) revealSelectedPin();
   }
 
   function renderMarkers() {
@@ -285,11 +339,11 @@
     mapMarkers = [];
     const locations = [...visitOrigins].sort((left, right) => Number(Boolean(right.city)) - Number(Boolean(left.city)) || right.visits - left.visits);
     let displayed = 0;
-    for (const { code, city, area, latitude, longitude, visits } of locations) {
+    for (const location of locations) {
+      const { code, city, area, latitude, longitude, visits } = location;
       const cityPoint = city && Number.isFinite(latitude) && Number.isFinite(longitude);
       const coordinates = cityPoint ? [longitude, latitude] : countryPositions[code];
       if (!Array.isArray(coordinates) || coordinates.length !== 2 || !coordinates.every(Number.isFinite)) continue;
-      const key = JSON.stringify([code, city || "", area || ""]);
       const areaLabel = area && area !== city ? area + ", " : "";
       const label = cityPoint
         ? city + ", " + areaLabel + visitLabel(code, visits)
@@ -300,26 +354,18 @@
       marker.type = "button";
       marker.className = "visitor-marker";
       marker.title = label;
-      marker.dataset.visitorMarker = key;
+      marker.dataset.visitorMarker = locationKey(location);
       marker.dataset.country = code;
       marker.dataset.visitCount = visits;
       marker.setAttribute("aria-label", label);
-      marker.setAttribute("aria-pressed", String(Boolean(selectedOrigin?.allCities && selectedOrigin.code === code)));
       marker.setAttribute("aria-controls", card.id);
-      marker.setAttribute("aria-expanded", "false");
       marker.toggleAttribute("data-country-only", !cityPoint);
       marker.style.setProperty("--visitor-dot-size", 4.5 * Math.sqrt(relativeArea) + "px");
       const dot = document.createElement("span");
       dot.className = "visitor-marker-dot";
       dot.setAttribute("aria-hidden", "true");
-      const country = countryNames.of(code);
-      const origin = {
-        code, key, visits, dot, coordinates,
-        name: cityPoint ? city : country,
-        place: cityPoint ? country : "Country estimate",
-      };
       marker.append(dot);
-      marker.addEventListener("click", () => setSelection(origin));
+      marker.addEventListener("click", () => selectLocation(location, marker));
       mapMarkers.push(new Marker({ element: marker }).setLngLat(coordinates).addTo(worldMap));
       displayed += visits;
     }
@@ -328,6 +374,7 @@
     unmapped.hidden = missing === 0;
     unmapped.textContent = missing === 1 ? " One visit has no estimated location."
       : missing > 1 ? " " + formatNumber.format(missing) + " visits have no estimated location." : "";
+    updateSelection();
     updateVisibleMarkers();
   }
 
@@ -361,7 +408,7 @@
     }
     worldMap.easeTo({
       zoom,
-      center: selectedOrigin?.coordinates || worldMap.getCenter(),
+      center: selectedPin?.getLngLat() || worldMap.getCenter(),
       duration,
     });
   }
@@ -426,6 +473,7 @@
     });
     mapControls.hidden = false;
     updateZoomControls();
+    revealSelectedPin();
   }
 
   function updateOriginsVisibility(showAll = originsToggle.getAttribute("aria-expanded") === "true") {
@@ -436,6 +484,7 @@
     originsToggle.textContent = showAll
       ? "Show top " + topOriginsLimit
       : "Show all " + formatNumber.format(rows.length);
+    showSelectedCard();
   }
 
   function renderOrigins(rows) {
@@ -457,16 +506,23 @@
       name.textContent = countryNames.of(code);
       count.textContent = formatNumber.format(visits);
       button.append(name, count);
-      button.addEventListener("click", () => selectCountry(code));
+      button.addEventListener("click", () => selectCountry(code, button));
       visitOrigins.filter((location) => location.code === code)
         .sort((left, right) => right.visits - left.visits || (left.city || "").localeCompare(right.city || ""))
         .forEach((location) => {
           const city = document.createElement("li");
+          const cityButton = document.createElement("button");
           const cityName = document.createElement("span");
           const cityCount = document.createElement("strong");
+          cityButton.type = "button";
+          cityButton.dataset.visitorLocation = locationKey(location);
+          cityButton.setAttribute("aria-controls", card.id);
+          cityButton.setAttribute("aria-pressed", "false");
           cityName.textContent = location.city || "Country only";
           cityCount.textContent = formatNumber.format(location.visits);
-          city.append(cityName, cityCount);
+          cityButton.append(cityName, cityCount);
+          cityButton.addEventListener("click", () => selectLocation(location, cityButton));
+          city.append(cityButton);
           cities.append(city);
         });
       row.append(button, cities);
@@ -540,6 +596,7 @@
     countryVisits = new Map(rows.map(({ code, visits }) => [code, visits]));
     visitOrigins = Array.isArray(data.origins) ? data.origins.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && Number.isSafeInteger(visits) && visits > 0) : rows;
     periodVisits = data.summary.visits;
+    expandedCountry = null;
     setSelection();
     renderOrigins(rows);
     renderTrend(data.daily);
@@ -599,6 +656,7 @@
     countryVisits.clear();
     visitOrigins = [];
     periodVisits = 0;
+    expandedCountry = null;
     setSelection();
     origins.replaceChildren();
     updateOriginsVisibility();
@@ -647,6 +705,7 @@
   });
   new MutationObserver(refresh).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   new ResizeObserver(positionCard).observe(mapStage);
+  stackedOrigins.addEventListener("change", showSelectedCard);
   bars.addEventListener("pointerover", (event) => {
     if (event.target instanceof HTMLButtonElement) showDayTooltip(event.target);
   });
@@ -683,9 +742,9 @@
   zoomIn.addEventListener("click", () => changeZoom(1));
   zoomOut.addEventListener("click", () => changeZoom(-1));
   function closeCard() {
-    const trigger = selectedOrigin?.dot?.parentElement;
+    const trigger = selectedOrigin?.trigger;
     setSelection();
-    trigger?.focus();
+    if (trigger?.isConnected && !trigger.closest("[hidden]")) trigger.focus({ preventScroll: true });
   }
   card.querySelector("[data-visitor-card-close]").addEventListener("click", closeCard);
   dashboard.addEventListener("keydown", (event) => {
@@ -696,7 +755,8 @@
   });
   document.addEventListener("pointerdown", (event) => {
     if (card.hidden || !(event.target instanceof Element)) return;
-    if (!card.contains(event.target) && !mapControls.contains(event.target) && !event.target.closest("[data-visitor-marker]")) setSelection();
+    if (!card.contains(event.target) && !mapControls.contains(event.target) &&
+      !event.target.closest(".visitor-origins, [data-visitor-marker]")) setSelection();
   });
   refresh();
 })();
