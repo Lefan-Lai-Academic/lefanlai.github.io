@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="atlas.css?v=20261128-traffic" />
     <link rel="stylesheet" href="projects.css?v=20261128-terrain" />
     <link rel="stylesheet" href="assets/maplibre-6.18.0/maplibre-gl.css" />
-    <link rel="stylesheet" href="reach.css?v=20261202-traffic-details" />
+    <link rel="stylesheet" href="reach.css?v=20261203-all-origins" />
   </head>
   <body>
     <div class="atlas-site" data-atlas-site>
@@ -593,8 +593,12 @@
               </div>
 
               <section class="visitor-origins" aria-labelledby="visitor-origins-title">
-                <h4 id="visitor-origins-title">Top origins</h4>
-                <ol data-visitor-origins></ol>
+                <div class="visitor-origins-header">
+                  <h4 id="visitor-origins-title">Top origins</h4>
+                  <button class="visitor-origins-toggle" type="button" data-visitor-origins-toggle
+                    aria-expanded="false" aria-controls="visitor-origin-list" hidden>Show all</button>
+                </div>
+                <ol id="visitor-origin-list" data-visitor-origins></ol>
                 <p data-visitor-empty hidden>No locations recorded in this period.</p>
               </section>
             </div>
@@ -1850,7 +1854,7 @@
 
     <script src="script.js?v=html-effects-20260730"></script>
     <script type="text/plain" data-retired-src="reboot.js?v=20260825"></script>
-    <script src="reach.js?v=20261202-traffic-details"></script>
+    <script src="reach.js?v=20261203-all-origins"></script>
     <script src="projects.js?v=20261128-terrain-drag"></script>
     <script src="atlas.js?v=20261201-submitted-filter"></script>
   </body>

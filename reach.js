@@ -12,6 +12,7 @@
   const card = dashboard.querySelector("[data-visitor-card]");
   const status = dashboard.querySelector("[data-visitor-status]");
   const origins = dashboard.querySelector("[data-visitor-origins]");
+  const originsToggle = dashboard.querySelector("[data-visitor-origins-toggle]");
   const countryOnlyKey = dashboard.querySelector("[data-visitor-country-key]");
   const empty = dashboard.querySelector("[data-visitor-empty]");
   const unmapped = dashboard.querySelector("[data-visitor-unmapped]");
@@ -30,6 +31,7 @@
   const formatShare = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
   const formatDate = new Intl.DateTimeFormat("en-NZ", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
   const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+  const topOriginsLimit = 8;
   const msPerDay = 86_400_000;
   const worldBounds = [[-179.9, -60], [179.9, 79]];
   const worldPadding = 12;
@@ -426,9 +428,19 @@
     updateZoomControls();
   }
 
+  function updateOriginsVisibility(showAll = originsToggle.getAttribute("aria-expanded") === "true") {
+    const rows = [...origins.children];
+    rows.slice(topOriginsLimit).forEach((row) => { row.hidden = !showAll; });
+    originsToggle.hidden = rows.length <= topOriginsLimit;
+    originsToggle.setAttribute("aria-expanded", String(showAll));
+    originsToggle.textContent = showAll
+      ? "Show top " + topOriginsLimit
+      : "Show all " + formatNumber.format(rows.length);
+  }
+
   function renderOrigins(rows) {
     const fragment = document.createDocumentFragment();
-    rows.slice(0, 8).forEach(({ code, visits }) => {
+    rows.forEach(({ code, visits }) => {
       const row = document.createElement("li");
       const button = document.createElement("button");
       const name = document.createElement("span");
@@ -461,6 +473,7 @@
       fragment.append(row);
     });
     origins.replaceChildren(fragment);
+    updateOriginsVisibility();
     empty.hidden = rows.length > 0;
   }
 
@@ -588,6 +601,7 @@
     periodVisits = 0;
     setSelection();
     origins.replaceChildren();
+    updateOriginsVisibility();
     empty.hidden = true;
     trend.hidden = true;
     dashboard.querySelectorAll("[data-visitor-total], [data-visitor-count]").forEach((total) => { total.textContent = "—"; });
@@ -615,6 +629,9 @@
     setDateFormOpen(false);
     selectRange({ range: button.dataset.visitorRange });
   }));
+  originsToggle.addEventListener("click", () => {
+    updateOriginsVisibility(originsToggle.getAttribute("aria-expanded") !== "true");
+  });
   custom.addEventListener("click", () => setDateFormOpen(dateForm.hidden));
   dateForm.addEventListener("submit", (event) => {
     event.preventDefault();
