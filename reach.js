@@ -37,13 +37,11 @@
   const worldPadding = 12;
   const worldWidthAtZoomZero = 512;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const stackedOrigins = matchMedia("(max-width: 720px)");
 
   let worldMap;
   let Marker;
   let countryPositions = {};
   let mapMarkers = [];
-  let countryVisits = new Map();
   let visitOrigins = [];
   let periodVisits = 0;
   let mapTask;
@@ -196,11 +194,7 @@
   }
 
   function positionCard() {
-    if (card.hidden) return;
-    if (!selectedPin || card.hasAttribute("data-inline")) {
-      card.removeAttribute("style");
-      return;
-    }
+    if (card.hidden || !selectedPin) return;
     const stage = mapStage.getBoundingClientRect();
     if (!stage.width || !stage.height) return;
     const dot = selectedPin.getElement().firstElementChild.getBoundingClientRect();
@@ -245,23 +239,12 @@
   }
 
   function showSelectedCard() {
-    const trigger = selectedOrigin?.trigger;
-    const inlineRow = stackedOrigins.matches && trigger && origins.contains(trigger) && !trigger.closest("li[hidden]")
-      ? trigger.closest("li")
-      : null;
-    const host = inlineRow || mapStage;
-    card.toggleAttribute("data-inline", Boolean(inlineRow));
-    if (card.parentElement !== host) {
-      host.insertBefore(card, inlineRow?.querySelector(":scope > .visitor-origin-cities") || null);
-    }
-    card.hidden = !selectedOrigin;
+    card.hidden = !selectedPin || selectedPin.getElement() !== selectedOrigin?.trigger;
     if (card.hidden) return;
     const { name, place, visits } = selectedOrigin;
     const share = visits / periodVisits;
     card.querySelector("[data-visitor-card-name]").textContent = name;
-    const subtitle = card.querySelector("[data-visitor-card-place]");
-    subtitle.textContent = place || "";
-    subtitle.hidden = !place;
+    card.querySelector("[data-visitor-card-place]").textContent = place;
     card.querySelector("[data-visitor-card-count]").textContent = visitCountLabel(visits);
     card.querySelector("[data-visitor-card-share]").textContent = periodVisits > 0
       ? (share < 0.001 ? "<0.1%" : formatShare.format(share)) + " of visits"
@@ -283,12 +266,13 @@
     });
     mapMarkers.forEach((pin) => {
       const marker = pin.getElement();
-      const expanded = marker.dataset.visitorMarker === selectedOrigin?.key;
+      const selected = marker.dataset.visitorMarker === selectedOrigin?.key;
       const active = selectedOrigin?.allCities
         ? marker.dataset.country === selectedOrigin.code
-        : expanded;
+        : selected;
+      marker.toggleAttribute("data-origin-selected", selected);
       marker.setAttribute("aria-pressed", String(active));
-      marker.setAttribute("aria-expanded", String(expanded));
+      marker.setAttribute("aria-expanded", String(marker === selectedOrigin?.trigger));
     });
     origins.querySelectorAll("button[data-country]").forEach((button) => {
       const expanded = button.dataset.country === expandedCountry;
@@ -312,11 +296,9 @@
     }
   }
 
-  function selectCountry(code, trigger) {
+  function selectCountry(code) {
     expandedCountry = expandedCountry === code ? null : code;
-    setSelection(expandedCountry ? {
-      code, trigger, name: countryNames.of(code), visits: countryVisits.get(code), allCities: true,
-    } : null);
+    setSelection(expandedCountry ? { code, allCities: true } : null);
     revealSelectedPin();
   }
 
@@ -325,7 +307,8 @@
     const key = locationKey(location);
     const country = countryNames.of(code);
     expandedCountry = code;
-    setSelection(key === selectedOrigin?.key ? null : {
+    const sameSelection = key === selectedOrigin?.key && trigger === selectedOrigin.trigger;
+    setSelection(sameSelection ? null : {
       code, key, trigger, visits,
       name: city || country,
       place: city ? (area && area !== city ? area + ", " + country : country) : "Country estimate",
@@ -484,7 +467,6 @@
     originsToggle.textContent = showAll
       ? "Show top " + topOriginsLimit
       : "Show all " + formatNumber.format(rows.length);
-    showSelectedCard();
   }
 
   function renderOrigins(rows) {
@@ -506,7 +488,7 @@
       name.textContent = countryNames.of(code);
       count.textContent = formatNumber.format(visits);
       button.append(name, count);
-      button.addEventListener("click", () => selectCountry(code, button));
+      button.addEventListener("click", () => selectCountry(code));
       visitOrigins.filter((location) => location.code === code)
         .sort((left, right) => right.visits - left.visits || (left.city || "").localeCompare(right.city || ""))
         .forEach((location) => {
@@ -516,7 +498,6 @@
           const cityCount = document.createElement("strong");
           cityButton.type = "button";
           cityButton.dataset.visitorLocation = locationKey(location);
-          cityButton.setAttribute("aria-controls", card.id);
           cityButton.setAttribute("aria-pressed", "false");
           cityName.textContent = location.city || "Country only";
           cityCount.textContent = formatNumber.format(location.visits);
@@ -593,7 +574,6 @@
     }
     displayedDates = { from: data.daily[0].date, to: data.daily.at(-1).date };
     const rows = data.countries.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && visits > 0);
-    countryVisits = new Map(rows.map(({ code, visits }) => [code, visits]));
     visitOrigins = Array.isArray(data.origins) ? data.origins.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && Number.isSafeInteger(visits) && visits > 0) : rows;
     periodVisits = data.summary.visits;
     expandedCountry = null;
@@ -653,7 +633,6 @@
     lastLoaded = 0;
     request?.abort();
     request = undefined;
-    countryVisits.clear();
     visitOrigins = [];
     periodVisits = 0;
     expandedCountry = null;
@@ -705,7 +684,6 @@
   });
   new MutationObserver(refresh).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   new ResizeObserver(positionCard).observe(mapStage);
-  stackedOrigins.addEventListener("change", showSelectedCard);
   bars.addEventListener("pointerover", (event) => {
     if (event.target instanceof HTMLButtonElement) showDayTooltip(event.target);
   });

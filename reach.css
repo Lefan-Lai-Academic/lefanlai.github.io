@@ -154,7 +154,6 @@
 
 .visitor-origin-card {
   position: absolute;
-  inset: 8px auto auto 8px;
   z-index: 2;
   box-sizing: border-box;
   width: min(180px, calc(100% - 16px));
@@ -167,16 +166,6 @@
   box-shadow: 0 4px 16px #0e2a2266;
   overflow-wrap: anywhere;
   overflow-y: auto;
-}
-
-.visitor-origin-card[data-inline] {
-  position: relative;
-  inset: auto;
-  z-index: auto;
-  width: auto;
-  max-height: none;
-  margin: 3px 6px 8px 16px;
-  box-shadow: none;
 }
 
 .visitor-origin-card h4 {
@@ -200,7 +189,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 7px;
-  margin: 4px 0 0;
+  margin: 0;
   padding-top: 5px;
   border-top: 1px solid #dce5db;
   color: var(--visitor-green);
@@ -256,14 +245,14 @@
   pointer-events: none;
 }
 
-.visitor-marker:is(:focus-visible, [aria-expanded="true"]) { z-index: 2; }
+.visitor-marker:is(:focus-visible, [data-origin-selected]) { z-index: 2; }
 
 .visitor-marker:is(:hover, :focus-visible, [aria-pressed="true"]) .visitor-marker-dot {
   box-shadow: 0 0 0 3px #32594a59;
   background: #fff0bb;
 }
 
-.visitor-marker[aria-expanded="true"] .visitor-marker-dot {
+.visitor-marker[data-origin-selected] .visitor-marker-dot {
   box-shadow: 0 0 0 2px #23483c, 0 0 0 4px #ffe0a1;
 }
 
@@ -451,10 +440,6 @@
   border-inline-start-color: var(--visitor-green);
   background: #e1eee5;
   color: var(--visitor-ink);
-}
-
-.visitor-origin-cities .visitor-origin-card[data-inline] {
-  margin-inline-start: 0;
 }
 
 .visitor-origins > p,
