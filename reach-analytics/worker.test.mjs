@@ -78,6 +78,36 @@ test("aggregates sessions by city, country and date across original and new reco
   } finally { sqlite.close(); }
 });
 
+test("reports Taiwan visits under China while preserving city estimates", async () => {
+  const { env, sqlite } = environment();
+  try {
+    const insert = sqlite.prepare(`
+      INSERT INTO visits (visited_at, visit_bucket, session_id, path, country_code, city, region, latitude, longitude)
+      VALUES (?, ?, ?, 'index', ?, ?, ?, ?, ?)
+    `);
+    const now = Math.floor(Date.now() / 1000);
+    const yesterday = now - 86400;
+    const currentBucket = Math.floor(now / 3600);
+    const pastBucket = Math.floor(yesterday / 3600);
+    insert.run(now, currentBucket, "session-shanghai", "CN", "Shanghai", "Shanghai", 31.2, 121.5);
+    insert.run(yesterday, pastBucket, "session-taichung", "tw", "Taichung", "Taiwan", 24.1, 120.7);
+    insert.run(now, currentBucket, "session-country-only", "TW", "", "", null, null);
+    insert.run(yesterday, pastBucket, "session-shanghai", "TW", "Taichung", "Taiwan", 24.1, 120.7);
+
+    const response = await worker.fetch(new Request("https://reach.example/summary?range=30d"), env);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.summary.countries, 1);
+    assert.equal(result.summary.visits, 3);
+    assert.deepEqual(result.countries, [{ code: "CN", visits: 3 }]);
+    assert.deepEqual(result.origins, [
+      { code: "CN", city: null, area: null, latitude: null, longitude: null, visits: 1 },
+      { code: "CN", city: "Shanghai", area: "Shanghai", latitude: 31.2, longitude: 121.5, visits: 1 },
+      { code: "CN", city: "Taichung", area: null, latitude: 24.1, longitude: 120.7, visits: 1 },
+    ]);
+  } finally { sqlite.close(); }
+});
+
 test("handles untrusted origins, invalid sessions, opt-outs and unknown country codes", async () => {
   const { env, sqlite } = environment();
   try {
