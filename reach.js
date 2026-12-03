@@ -193,6 +193,22 @@
     return JSON.stringify([code, city || "", area || ""]);
   }
 
+  function reportingOrigins(locations) {
+    const grouped = new Map();
+    for (const location of locations) {
+      const { code, area, visits } = location;
+      if (!/^[A-Z]{2}$/.test(code) || !Number.isSafeInteger(visits) || visits <= 0) continue;
+      const reportingCode = code === "TW" ? "CN" : code;
+      const reportingArea = reportingCode === "CN" && area?.trim().toLowerCase() === "taiwan" ? null : area;
+      const origin = { ...location, code: reportingCode, area: reportingArea };
+      const key = locationKey(origin);
+      const previous = grouped.get(key);
+      if (previous) previous.visits += visits;
+      else grouped.set(key, origin);
+    }
+    return [...grouped.values()];
+  }
+
   function positionCard() {
     if (card.hidden || !selectedPin) return;
     const stage = mapStage.getBoundingClientRect();
@@ -556,10 +572,19 @@
   }
 
   function renderSummary(data) {
+    // Older Worker versions can still return Taiwan as a separate origin.
+    visitOrigins = reportingOrigins(Array.isArray(data.origins) ? data.origins : data.countries);
+    const totals = new Map();
+    for (const { code, visits } of visitOrigins) {
+      totals.set(code, (totals.get(code) || 0) + visits);
+    }
+    const rows = Array.from(totals, ([code, visits]) => ({ code, visits }))
+      .sort((left, right) => right.visits - left.visits || left.code.localeCompare(right.code));
+
     const stats = {
       "[data-visitor-all-time]": data.summary.allTimeVisits,
       "[data-visitor-total]": data.summary.visits,
-      "[data-visitor-count]": data.summary.countries,
+      "[data-visitor-count]": rows.length,
       "[data-visitor-today]": data.summary.last24h,
     };
     Object.entries(stats).forEach(([selector, value]) => {
@@ -573,8 +598,6 @@
       time.textContent = formatDate.format(new Date(firstDate + "T00:00:00Z"));
     }
     displayedDates = { from: data.daily[0].date, to: data.daily.at(-1).date };
-    const rows = data.countries.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && visits > 0);
-    visitOrigins = Array.isArray(data.origins) ? data.origins.filter(({ code, visits }) => /^[A-Z]{2}$/.test(code) && Number.isSafeInteger(visits) && visits > 0) : rows;
     periodVisits = data.summary.visits;
     expandedCountry = null;
     setSelection();
