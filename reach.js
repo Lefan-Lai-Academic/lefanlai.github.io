@@ -33,7 +33,8 @@
   const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
   const topOriginsLimit = 8;
   const msPerDay = 86_400_000;
-  const worldBounds = [[-179.9, -60], [179.9, 79]];
+  // Put the map seam in the Pacific so New Zealand's dots have room on narrow screens.
+  const worldBounds = [[-165, -60], [195, 79]];
   const worldPadding = 12;
   const worldWidthAtZoomZero = 512;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -393,6 +394,15 @@
     return Math.max(-2, Math.log2(map.clientWidth / worldWidthAtZoomZero));
   }
 
+  function syncOverviewZoom() {
+    if (!map.clientWidth) return;
+    const minimum = minimumOverviewZoom();
+    if (minimum === worldMap.getMinZoom()) return;
+    const atOverview = worldMap.getZoom() <= worldMap.getMinZoom(true) + 0.01;
+    worldMap.setMinZoom(minimum);
+    if (atOverview && worldMap.getZoom() > minimum) worldMap.setZoom(minimum);
+  }
+
   function changeZoom(step) {
     if (!worldMap) return;
     const zoom = worldMap.getZoom() + step;
@@ -461,12 +471,13 @@
     worldMap = instance;
     countryPositions = coordinates || {};
     Marker = library.Marker;
+    syncOverviewZoom();
     renderMarkers();
     worldMap.on("move", positionCard);
     worldMap.on("moveend", updateVisibleMarkers);
     worldMap.on("zoomend", updateZoomControls);
     worldMap.on("resize", () => {
-      if (map.clientWidth) worldMap.setMinZoom(minimumOverviewZoom());
+      syncOverviewZoom();
       updateZoomControls();
       updateVisibleMarkers();
     });
