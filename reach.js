@@ -347,8 +347,6 @@
       const label = cityPoint
         ? city + ", " + areaLabel + visitLabel(code, visits)
         : visitLabel(code, visits) + " (country only)";
-      // Grow marker area with traffic while keeping busy locations from covering the map.
-      const relativeArea = visits / (1 + (visits - 1) / 16);
       const marker = document.createElement("button");
       marker.type = "button";
       marker.className = "visitor-marker";
@@ -359,7 +357,6 @@
       marker.setAttribute("aria-label", label);
       marker.setAttribute("aria-controls", card.id);
       marker.toggleAttribute("data-country-only", !cityPoint);
-      marker.style.setProperty("--visitor-dot-size", 4.5 * Math.sqrt(relativeArea) + "px");
       const dot = document.createElement("span");
       dot.className = "visitor-marker-dot";
       dot.setAttribute("aria-hidden", "true");
@@ -439,13 +436,16 @@
       minZoom: minimumOverviewZoom(),
       maxZoom: 9,
       maxPitch: 0,
+      dragPan: true,
       dragRotate: false,
+      touchZoomRotate: true,
       touchPitch: false,
       scrollZoom: true,
-      cooperativeGestures: matchMedia("(pointer: coarse)").matches,
+      cooperativeGestures: false,
       renderWorldCopies: true,
       attributionControl: false,
     });
+    instance.touchZoomRotate.disableRotation();
     try {
       await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error("Basemap load timed out")), 18_000);
