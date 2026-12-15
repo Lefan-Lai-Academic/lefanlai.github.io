@@ -31,6 +31,7 @@
   const formatShare = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
   const formatDate = new Intl.DateTimeFormat("en-NZ", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
   const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+  const chinaRegions = new Map([["HK", "Hong Kong"], ["TW", "Taiwan"]]);
   const topOriginsLimit = 8;
   const msPerDay = 86_400_000;
   // Put the map seam in the Pacific so New Zealand's dots have room on narrow screens.
@@ -182,8 +183,17 @@
       : mapUnavailable ? "The map could not load. Visit totals and origins are still available." : "";
   }
 
+  function originName(code) {
+    const region = chinaRegions.get(code);
+    return region ? "China (" + region + ")" : countryNames.of(code);
+  }
+
   function visitLabel(code, visits) {
-    return countryNames.of(code) + " · " + visitCountLabel(visits);
+    return originName(code) + " · " + visitCountLabel(visits);
+  }
+
+  function locationScope(code) {
+    return chinaRegions.has(code) ? "Region" : "Country";
   }
 
   function visitCountLabel(visits) {
@@ -199,8 +209,9 @@
     for (const location of locations) {
       const { code, area, visits } = location;
       if (!/^[A-Z]{2}$/.test(code) || !Number.isSafeInteger(visits) || visits <= 0) continue;
-      const reportingCode = code === "TW" ? "CN" : code;
-      const reportingArea = reportingCode === "CN" && area?.trim().toLowerCase() === "taiwan" ? null : area;
+      const reportingCode = code === "CN" && chinaRegions.has(location.regionCode) ? location.regionCode : code;
+      const region = chinaRegions.get(reportingCode);
+      const reportingArea = region && area?.trim().toLowerCase() === region.toLowerCase() ? null : area;
       const origin = { ...location, code: reportingCode, area: reportingArea };
       const key = locationKey(origin);
       const previous = grouped.get(key);
@@ -322,13 +333,13 @@
   function selectLocation(location, trigger) {
     const { code, city, area, visits } = location;
     const key = locationKey(location);
-    const country = countryNames.of(code);
+    const country = originName(code);
     expandedCountry = code;
     const sameSelection = key === selectedOrigin?.key && trigger === selectedOrigin.trigger;
     setSelection(sameSelection ? null : {
       code, key, trigger, visits,
       name: city || country,
-      place: city ? (area && area !== city ? area + ", " + country : country) : "Country estimate",
+      place: city ? (area && area !== city ? area + ", " + country : country) : locationScope(code) + " estimate",
     });
     if (origins.contains(trigger)) revealSelectedPin();
   }
@@ -347,7 +358,7 @@
       const areaLabel = area && area !== city ? area + ", " : "";
       const label = cityPoint
         ? city + ", " + areaLabel + visitLabel(code, visits)
-        : visitLabel(code, visits) + " (country only)";
+        : visitLabel(code, visits) + " (" + locationScope(code).toLowerCase() + " only)";
       const marker = document.createElement("button");
       marker.type = "button";
       marker.className = "visitor-marker";
@@ -512,7 +523,7 @@
       button.setAttribute("aria-controls", cities.id);
       button.setAttribute("aria-expanded", "false");
       name.className = "visitor-country-label";
-      name.textContent = countryNames.of(code);
+      name.textContent = originName(code);
       count.textContent = formatNumber.format(visits);
       button.append(name, count);
       button.addEventListener("click", () => selectCountry(code));
@@ -526,7 +537,7 @@
           cityButton.type = "button";
           cityButton.dataset.visitorLocation = locationKey(location);
           cityButton.setAttribute("aria-pressed", "false");
-          cityName.textContent = location.city || "Country only";
+          cityName.textContent = location.city || locationScope(code) + " only";
           cityCount.textContent = formatNumber.format(location.visits);
           cityButton.append(cityName, cityCount);
           cityButton.addEventListener("click", () => selectLocation(location, cityButton));
@@ -583,7 +594,7 @@
   }
 
   function renderSummary(data) {
-    // Older Worker versions can still return Taiwan as a separate origin.
+    // Count the same country and region groups shown in Top origins.
     visitOrigins = reportingOrigins(Array.isArray(data.origins) ? data.origins : data.countries);
     const totals = new Map();
     for (const { code, visits } of visitOrigins) {

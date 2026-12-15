@@ -1,6 +1,8 @@
 # Reach analytics
 
-The integrated Site Traffic tab (`#traffic`) displays visits by country or territory and UTC daily totals for the latest seven or thirty days, or a custom period of up to 366 days. Historical daily totals are reconstructed from timestamped visits in D1. The all-time figure counts all stored browsing sessions, and the last-24-hours figure uses a rolling window. Both are independent of the selected period.
+The integrated Site Traffic tab (`#traffic`) displays visits by country or region and UTC daily totals for the latest seven or thirty days, or a custom period of up to 366 days. Historical daily totals are reconstructed from timestamped visits in D1. The all-time figure counts all stored browsing sessions, and the last-24-hours figure uses a rolling window. Both are independent of the selected period.
+
+The summary API includes Hong Kong and Taiwan in the China total (`CN`). Their entries in `origins` also carry `regionCode` (`HK` or `TW`) so the site can show China (Hong Kong) and China (Taiwan) separately. The page counts the distinct groups in Top origins.
 
 The Cloudflare Worker receives a random session identifier and derives an approximate country and, when available, city from the incoming request. Coordinates are rounded to one decimal place. The summary API publishes counts grouped by origin, without IP addresses, identifiers, or individual timestamps. The map shows each origin as a small, fixed-size dot. Select a dot to see its visit count. Records without a city use a country or territory label when available. The frontend does not send visit events from local previews and honours Global Privacy Control and Do Not Track.
 

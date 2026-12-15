@@ -78,7 +78,7 @@ test("aggregates sessions by city, country and date across original and new reco
   } finally { sqlite.close(); }
 });
 
-test("reports Taiwan visits under China while preserving city estimates", async () => {
+test("groups Hong Kong and Taiwan under China and retains their separate region and city counts", async () => {
   const { env, sqlite } = environment();
   try {
     const insert = sqlite.prepare(`
@@ -93,17 +93,21 @@ test("reports Taiwan visits under China while preserving city estimates", async 
     insert.run(yesterday, pastBucket, "session-taichung", "tw", "Taichung", "Taiwan", 24.1, 120.7);
     insert.run(now, currentBucket, "session-country-only", "TW", "", "", null, null);
     insert.run(yesterday, pastBucket, "session-shanghai", "TW", "Taichung", "Taiwan", 24.1, 120.7);
+    insert.run(now, currentBucket, "session-aberdeen", "HK", "Aberdeen", "Hong Kong", 22.2, 114.2);
+    insert.run(now, currentBucket, "session-hk-only", "hk", "", "", null, null);
 
     const response = await worker.fetch(new Request("https://reach.example/summary?range=30d"), env);
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.summary.countries, 1);
-    assert.equal(result.summary.visits, 3);
-    assert.deepEqual(result.countries, [{ code: "CN", visits: 3 }]);
+    assert.equal(result.summary.visits, 5);
+    assert.deepEqual(result.countries, [{ code: "CN", visits: 5 }]);
     assert.deepEqual(result.origins, [
-      { code: "CN", city: null, area: null, latitude: null, longitude: null, visits: 1 },
       { code: "CN", city: "Shanghai", area: "Shanghai", latitude: 31.2, longitude: 121.5, visits: 1 },
-      { code: "CN", city: "Taichung", area: null, latitude: 24.1, longitude: 120.7, visits: 1 },
+      { code: "CN", regionCode: "HK", city: null, area: null, latitude: null, longitude: null, visits: 1 },
+      { code: "CN", regionCode: "HK", city: "Aberdeen", area: null, latitude: 22.2, longitude: 114.2, visits: 1 },
+      { code: "CN", regionCode: "TW", city: null, area: null, latitude: null, longitude: null, visits: 1 },
+      { code: "CN", regionCode: "TW", city: "Taichung", area: null, latitude: 24.1, longitude: 120.7, visits: 1 },
     ]);
   } finally { sqlite.close(); }
 });

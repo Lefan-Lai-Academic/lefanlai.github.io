@@ -154,8 +154,7 @@ async function summary(request, env) {
     env.DB.prepare("SELECT COUNT(DISTINCT session_id) AS visits FROM visits WHERE visited_at >= ? AND visited_at <= ?").bind(now - DAY, now),
     env.DB.prepare(`
       WITH valid_origins AS (
-        SELECT id, visited_at, session_id,
-          CASE UPPER(country_code) WHEN 'TW' THEN 'CN' ELSE UPPER(country_code) END AS code,
+        SELECT id, visited_at, session_id, UPPER(country_code) AS code,
           CASE WHEN latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180
             THEN NULLIF(city, '') ELSE NULL END AS city,
           region, latitude, longitude
@@ -170,8 +169,7 @@ async function summary(request, env) {
         FROM valid_origins
       )
       SELECT code, city,
-        CASE WHEN city IS NOT NULL AND NOT (code = 'CN' AND LOWER(TRIM(region)) = 'taiwan')
-          THEN NULLIF(region, '') END AS area,
+        CASE WHEN city IS NOT NULL THEN NULLIF(region, '') END AS area,
         CASE WHEN city IS NOT NULL THEN ROUND(AVG(latitude), 1) END AS latitude,
         CASE WHEN city IS NOT NULL THEN ROUND(AVG(longitude), 1) END AS longitude,
         COUNT(*) AS visits
@@ -188,7 +186,13 @@ async function summary(request, env) {
     `).bind(start, end),
   ]);
 
-  const origins = locations.results || [];
+  // Preserve the region even for visits with no city estimate.
+  const origins = (locations.results || []).map((origin) => {
+    if (origin.code !== "HK" && origin.code !== "TW") return origin;
+    const regionName = origin.code === "HK" ? "hong kong" : "taiwan";
+    const area = origin.area?.trim().toLowerCase() === regionName ? null : origin.area;
+    return { ...origin, code: "CN", regionCode: origin.code, area };
+  });
   const countryTotals = new Map();
   for (const { code, visits } of origins) {
     countryTotals.set(code, (countryTotals.get(code) || 0) + visits);
